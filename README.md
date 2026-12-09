@@ -143,10 +143,11 @@ Add `--reload` to `--web`, `--api` or both while you are building a tool. The se
 Use the `anyface` command to serve functions from a file or module you don't want to edit:
 
 ```bash
-anyface tools.py --web                     # every public function in tools.py
-anyface tools.py:resize photo.jpg          # one function, on the command line
-anyface tools.py:resize,crop --api         # several functions
-anyface mypackage.images:resize --mcp      # a function from an installed module
+anyface tools.py --web                          # every public function in tools.py
+anyface tools.py --web --title "Image tools"    # custom heading, tab title, and MCP name
+anyface tools.py:resize photo.jpg               # one function, on the command line
+anyface tools.py:resize,crop --api              # several functions
+anyface mypackage.images:resize --mcp           # a function from an installed module
 ```
 
 Functions with parameter types anyface doesn't support yet, such as `dict`, are skipped with a short note.

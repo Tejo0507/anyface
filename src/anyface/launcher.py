@@ -16,8 +16,8 @@ from anyface.spec import UnsupportedTypeError
 USAGE = "\n".join(
     [
         "usage: anyface TARGET [ARGS...]",
-        "       anyface TARGET --web | --api | --web --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
-        "                      [--reload]",
+        "       anyface TARGET --web | --api | --web --api | --mcp [--title TITLE] [--host HOST] [--port PORT]",
+        "                      [--token-env NAME] [--reload]",
         "       anyface --version",
         "",
         "Turn functions in an existing file or module into a CLI, web form, REST API or MCP tool,",
@@ -55,9 +55,10 @@ def run_target(argv: list[str]) -> Any:
         return None
 
     target, rest = argv[0], argv[1:]
+    title, rest = extract_title(rest)
     source, names = split_target(target)
     module = load(source)
-    app = App(title=module_title(source))
+    app = App(title=title or module_title(source))
 
     if names:
         for name in names:
@@ -78,6 +79,32 @@ def run_target(argv: list[str]) -> Any:
     restart = [sys.executable, "-m", "anyface", target]
     script = Path(module.__file__) if getattr(module, "__file__", None) else None
     return app.run(rest, prog=f"anyface {target}", command=["anyface", target], restart=restart, script=script)
+
+
+def extract_title(rest: list[str]) -> tuple[str | None, list[str]]:
+    if not any(flag in rest for flag in ("--web", "--api", "--mcp")):
+        return None, rest
+    title: str | None = None
+    cleaned: list[str] = []
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg == "--title":
+            if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
+                raise SystemExit("anyface: --title requires a value.")
+            title = rest[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--title="):
+            value = arg.split("=", 1)[1]
+            if not value:
+                raise SystemExit("anyface: --title requires a value.")
+            title = value
+            i += 1
+            continue
+        cleaned.append(arg)
+        i += 1
+    return title, cleaned
 
 
 def split_target(target: str) -> tuple[str, list[str]]:
