@@ -177,15 +177,15 @@ For Claude Desktop, add the server to `claude_desktop_config.json`, using absolu
 }
 ```
 
-**Claude Code** registers the server from the command line:
+**Claude Code** ([docs](https://code.claude.com/docs/en/mcp)) registers the server from the command line:
 
 ```bash
 claude mcp add image-tools -- anyface /path/to/tools.py --mcp
 ```
 
-**Cursor** reads the same `mcpServers` block as Claude Desktop. Put it in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` to use it everywhere.
+**Cursor** ([docs](https://docs.cursor.com/context/model-context-protocol)) reads the same `mcpServers` block as Claude Desktop. Put it in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` to use it everywhere.
 
-**VS Code** uses a `servers` key instead, in `.vscode/mcp.json`:
+**VS Code** ([docs](https://code.visualstudio.com/docs/copilot/customization/mcp-servers)) uses a `servers` key instead, in `.vscode/mcp.json`:
 
 ```json
 {
