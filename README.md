@@ -177,6 +177,30 @@ For Claude Desktop, add the server to `claude_desktop_config.json`, using absolu
 }
 ```
 
+**Claude Code** registers the server from the command line:
+
+```bash
+claude mcp add image-tools -- anyface /path/to/tools.py --mcp
+```
+
+**Cursor** reads the same `mcpServers` block as Claude Desktop. Put it in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` to use it everywhere.
+
+**VS Code** uses a `servers` key instead, in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "image-tools": {
+      "type": "stdio",
+      "command": "anyface",
+      "args": ["/path/to/tools.py", "--mcp"]
+    }
+  }
+}
+```
+
+In every client, use absolute paths, and make sure the `anyface` command is on the `PATH` that the client starts with. If it is not, give the full path to it in `command`.
+
 ### Several functions in one file
 
 ```bash
