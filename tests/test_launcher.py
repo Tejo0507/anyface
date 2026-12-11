@@ -122,3 +122,31 @@ def test_reload_is_refused_with_mcp():
     with pytest.raises(SystemExit):
         parse_server_options(["--mcp", "--reload"], "app")
     assert parse_server_options(["--web", "--reload"], "app").reload
+
+
+def test_title_flag_sets_app_title_in_server_modes_and_validates_value(tmp_path, monkeypatch):
+    import pytest
+
+    from anyface.app import App
+
+    script = tmp_path / "tools.py"
+    script.write_text(SCRIPT)
+    seen: list[tuple[str, list[str]]] = []
+
+    def fake_run(self, argv=None, **_kwargs):
+        seen.append((self.title, list(argv or [])))
+        return None
+
+    monkeypatch.setattr(App, "run", fake_run)
+
+    run_target([str(script), "--web"])
+    run_target([str(script), "--web", "--title", "Image tools"])
+    run_target([str(script), "--title", "Image tools", "--mcp"])
+    assert seen == [
+        ("tools", ["--web"]),
+        ("Image tools", ["--web"]),
+        ("Image tools", ["--mcp"]),
+    ]
+
+    with pytest.raises(SystemExit, match="--title requires a value"):
+        run_target([str(script), "--web", "--title"])
