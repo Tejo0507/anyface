@@ -133,6 +133,23 @@ def test_web_form_links_description_and_error_to_controls():
     assert 'id="style-error"' in invalid
 
 
+def test_web_form_focuses_first_field_with_an_error():
+    app = App()
+
+    @app
+    def submit(text: str, count: int = 1, style: Literal["short", "long"] = "short") -> None:
+        pass
+
+    def autofocused(html):
+        return [re.search(r'id="([^"]+)"', tag).group(1) for tag in re.findall(r"<[^>]*\bautofocus\b[^>]*>", html)]
+
+    with closing(WebApp(list(app.specs.values()), "Test")) as web:
+        initial = web.handle_get("/run/submit").body.decode()
+        rejected = web.handle_post("/run/submit", "application/x-www-form-urlencoded", b"text=hi&count=many")
+    assert autofocused(initial) == ["text"]
+    assert autofocused(rejected.body.decode()) == ["count"]
+
+
 def test_web_form_remembers_an_unchecked_box():
     app = App()
 
@@ -351,7 +368,7 @@ def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
     content_type = "application/x-www-form-urlencoded"
     with closing(WebApp(list(schedule_app.specs.values()), "Schedule")) as web:
         form = web.handle_get(path).body.decode()
-        assert 'type="date" id="day" name="day" value="" required' in form
+        assert 'type="date" id="day" name="day" autofocus value="" required' in form
         assert 'type="datetime-local" step="any" id="starts_at" name="starts_at" value=""' in form
         assert 'name="ends_at" value="2026-12-08T16:30:15"' in form
 

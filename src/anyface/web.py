@@ -366,7 +366,8 @@ class WebApp:
         errors = errors or {}
         back = '<header><a href="/">&larr; All functions</a></header>' if len(self.specs) > 1 else ""
         description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
-        inputs = "".join(render_input(param, fields, errors, submitted) for param in spec.params)
+        focus = focus_target(spec, errors)
+        inputs = "".join(render_input(param, fields, errors, submitted, focus) for param in spec.params)
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
             f'<form class="card" method="post" action="/run/{quote(spec.name)}" enctype="multipart/form-data">'
@@ -428,9 +429,23 @@ def text_block(value: Any) -> str:
     return f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>"
 
 
-def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted: bool) -> str:
+def focus_target(spec: FunctionSpec, errors: dict[str, str]) -> str | None:
+    # The first control with an error gets focus after a rejected submit, otherwise the first control.
+    controls = []
+    for param in spec.params:
+        if param.kind == "model":
+            for field in param.fields:
+                name = form_field(field, param).name
+                controls.append((name, name in errors or param.name in errors))
+        else:
+            controls.append((param.name, param.name in errors))
+    flagged = [name for name, has_error in controls if has_error]
+    return (flagged or [name for name, _ in controls] or [None])[0]
+
+
+def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted: bool, focus: str | None) -> str:
     if param.kind != "model":
-        return render_field(param, fields, errors.get(param.name), submitted)
+        return render_field(param, fields, errors.get(param.name), submitted, autofocus=param.name == focus)
     # A model's fields are grouped under its name, each named like "size.width" in the form.
     marker = ' <span class="required">*</span>' if param.required else ""
     help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
@@ -441,6 +456,7 @@ def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted
             errors.get(form_field(field, param).name),
             submitted,
             title_case(field.name),
+            autofocus=form_field(field, param).name == focus,
         )
         for field in param.fields
     )
@@ -456,7 +472,14 @@ def form_field(field: Param, model: Param) -> Param:
     return replace(field, name=f"{model.name}.{field.name}", default=default)
 
 
-def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False, label: str = "") -> str:
+def render_field(
+    param: Param,
+    fields: Fields,
+    error: str | None,
+    submitted: bool = False,
+    label: str = "",
+    autofocus: bool = False,
+) -> str:
     label = escape(label or title_case(param.name))
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     name = escape(param.name)
@@ -466,6 +489,8 @@ def render_field(param: Param, fields: Fields, error: str | None, submitted: boo
     accessibility = f' aria-describedby="{" ".join(description_ids)}"' if description_ids else ""
     if error:
         accessibility += ' aria-invalid="true"'
+    if autofocus:
+        accessibility += " autofocus"
 
     if param.kind == "bool":
         checked = param.name in fields if submitted else param.default is True
