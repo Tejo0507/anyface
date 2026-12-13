@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 - `Decimal` and `UUID` parameters are supported in every interface. Both travel as JSON strings, so a money value keeps its exact decimal form instead of a float's rounding. Non-finite values such as `NaN` and `Infinity` are refused with a clear error. Thanks to @Hadikashif456 (#62).
+- Each text result in the web form has a Copy button that copies the exact result text. Ctrl+Enter (Cmd+Enter on macOS) submits the form from any field, including list textareas. The page allows its one script by hash in the Content-Security-Policy, and the Copy button appears only when scripts run.
 
 ## [0.3.0] - 2026-12-11
 

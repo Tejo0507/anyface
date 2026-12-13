@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import email.policy
 import hashlib
 import hmac
@@ -55,6 +56,55 @@ MAX_JOBS = 100
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
 
+# Ctrl+Enter submits the form from any field, and the Copy buttons on text results use the clipboard.
+# The page allows this one script by its hash, so no other script can run.
+PAGE_SCRIPT = """
+(function () {
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || !event.target.form) return;
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  });
+
+  function selectText(pre) {
+    var range = document.createRange();
+    range.selectNodeContents(pre);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function reportCopy(button, ok) {
+    var status = button.closest(".output").querySelector(".copy-status");
+    button.textContent = ok ? "Copied" : "Copy failed";
+    status.textContent = ok
+      ? "Copied to the clipboard."
+      : "The text is selected. Press Ctrl+C, or Cmd+C on macOS, to copy it.";
+    setTimeout(function () {
+      button.textContent = "Copy";
+      status.textContent = "";
+    }, 2000);
+  }
+
+  document.querySelectorAll(".output button.copy").forEach(function (button) {
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var pre = button.closest(".output").querySelector("pre");
+      if (!navigator.clipboard) {
+        selectText(pre);
+        reportCopy(button, false);
+        return;
+      }
+      navigator.clipboard.writeText(pre.textContent).then(
+        function () { reportCopy(button, true); },
+        function () { selectText(pre); reportCopy(button, false); }
+      );
+    });
+  });
+})();
+"""
+PAGE_SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(PAGE_SCRIPT.encode("utf-8")).digest()).decode("ascii")
+
 SECURITY_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
@@ -62,7 +112,8 @@ SECURITY_HEADERS = (
     ("Referrer-Policy", "same-origin"),
     (
         "Content-Security-Policy",
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'",
+        f"default-src 'none'; script-src '{PAGE_SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src 'self'; "
+        "form-action 'self'; frame-ancestors 'none'",
     ),
 )
 
@@ -370,7 +421,7 @@ class WebApp:
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
             f'<form class="card" method="post" action="/run/{quote(spec.name)}" enctype="multipart/form-data">'
-            f'{inputs}<button type="submit">Run</button></form>{result_html}'
+            f'{inputs}<button type="submit">Run</button></form>{result_html}<script>{PAGE_SCRIPT}</script>'
         )
         return page(title_case(spec.name), body)
 
@@ -425,7 +476,14 @@ def guess_suffix(content: bytes) -> str:
 
 def text_block(value: Any) -> str:
     text = to_text(value)
-    return f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>"
+    if text is None:
+        return "<p>Done.</p>"
+    # The button starts hidden, so a page without scripts never shows a control that does nothing.
+    return (
+        f'<div class="output"><pre>{escape(text)}</pre>'
+        '<button type="button" class="copy" hidden>Copy</button>'
+        '<span class="copy-status sr-only" role="status"></span></div>'
+    )
 
 
 def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted: bool) -> str:

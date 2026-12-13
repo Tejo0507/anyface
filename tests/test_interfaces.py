@@ -420,6 +420,37 @@ def test_mcp_date_schema_and_validation(schedule_app):
         asyncio.run(server.call_tool("schedule", {"day": "2026-02-29"}))
 
 
+def test_web_text_result_has_a_copy_button_and_the_page_script_is_the_only_one_allowed():
+    import base64
+    import hashlib
+
+    from anyface.web import SECURITY_HEADERS
+
+    app = make_app()
+
+    @app
+    def nothing() -> None:
+        pass
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post(
+            "/run/shout", "application/x-www-form-urlencoded", b"text=a+%3Cb%3E&case=lower"
+        ).body.decode()
+        copy_block = re.search(
+            r'<div class="output"><pre>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page
+        )
+        assert copy_block and unescape(copy_block[1]) == "a <b>"
+
+        done = web.handle_post("/run/nothing", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<p>Done.</p>" in done and 'class="copy"' not in done
+
+        csp = dict(SECURITY_HEADERS)["Content-Security-Policy"]
+        script = re.search(r"<script>(.*?)</script>", page, re.DOTALL)[1]
+        digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+        assert f"script-src 'sha256-{digest}';" in csp
+        assert "script-src 'unsafe-inline'" not in csp
+
+
 def test_web_result_shows_matching_cli_and_curl_commands(capsys):
     import json
     import shlex
