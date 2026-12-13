@@ -332,12 +332,23 @@ The full policy, and how to report a vulnerability privately, are in [SECURITY.m
 | | CLI | Web form | REST API | MCP | Works from plain type hints | Core dependencies |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | **anyface** | Yes | Yes | Yes | Yes | Yes | None |
-| Typer | Yes | — | — | — | Yes | A few |
-| FastAPI | — | — | Yes | — | Yes | Several |
-| MCP SDK / FastMCP | — | — | — | Yes | Yes | Several |
-| Gradio | — | Yes | Yes | Yes | No, you declare components | Many |
+| [Typer](https://typer.tiangolo.com) | Yes | — | — | — | Yes | A few |
+| [Click](https://click.palletsprojects.com) | Yes | — | — | — | No, you declare types in decorators | None |
+| [FastAPI](https://fastapi.tiangolo.com) | — | — | Yes | — | Yes | Several |
+| [MCP SDK / FastMCP](https://py.sdk.modelcontextprotocol.io/) | — | — | — | Yes | Yes | Several |
+| [Gradio](https://www.gradio.app/docs) | — | Yes | Yes | Yes | No, you declare components | Many |
+| [Streamlit](https://docs.streamlit.io) | — | Yes | Experimental | Experimental | No, you write the UI with `st.*` calls | Many |
 
-Gradio and Streamlit are the better choice for a custom-designed app. anyface is for making a function available everywhere with no interface code at all.
+Streamlit's agent API (its REST and MCP endpoints) is experimental and off by default. Turn it on with `server.enableAgentApi`.
+
+**When to use something else**
+
+- **Typer**: CLIs with nested subcommand groups. anyface makes each function one flat subcommand.
+- **Click**: CLIs that need fine control over options, prompts and command groups.
+- **FastAPI**: a full web service with its own routes, middleware and authentication.
+- **MCP SDK / FastMCP**: MCP servers that need resources or prompts, not only tools.
+- **Gradio**: ML demos with rich media, such as image, audio and video input and output.
+- **Streamlit**: data dashboards with charts and filters that change as people interact with them.
 
 ## `8` [FAQ](#8-faq)
 
