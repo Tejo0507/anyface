@@ -93,6 +93,10 @@ class App:
             from anyface.rest import serve_api
 
             serve_api(specs, title, options.host, options.port, token, options.open, options.cors_origin)
+        elif options.http:
+            from anyface.mcp_server import serve_mcp_http
+
+            serve_mcp_http(specs, title, options.host, options.port, token)
         else:
             from anyface.mcp_server import serve_mcp
 
@@ -144,6 +148,7 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
     parser.add_argument("--web", action="store_true", help="open a web form in the browser")
     parser.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs (under /api with --web)")
     parser.add_argument("--mcp", action="store_true", help="serve an MCP server over stdio")
+    parser.add_argument("--http", action="store_true", help="serve MCP over Streamable HTTP")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument(
@@ -163,13 +168,15 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
     parser.add_argument("--reload", action="store_true", help="restart the server when the script changes")
     parser.add_argument("--open", action="store_true", help="open the web form, or the API docs, in your browser")
     options = parser.parse_args(argv)
+    if options.http and not options.mcp:
+        parser.error("--http requires --mcp.")
     if options.open and options.mcp:
         parser.error("--open works with --web and --api; an MCP server has no page to open.")
     if options.reload and options.mcp:
         parser.error("--reload works with --web and --api; MCP clients restart a stdio server themselves.")
     if options.mcp and (options.web or options.api):
         parser.error("--mcp runs on its own; --web and --api can be combined.")
-    if options.mcp and options.token_env:
+    if options.mcp and not options.http and options.token_env:
         parser.error("--token-env protects --web and --api; an MCP server over stdio is already private.")
     if options.cors_origin and not options.api:
         parser.error("--cors-origin works with --api; the web form and MCP have no cross-origin callers.")

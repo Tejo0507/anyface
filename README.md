@@ -226,6 +226,14 @@ claude mcp add image-tools -- anyface /path/to/tools.py --mcp
 
 In every client, use absolute paths, and make sure the `anyface` command is on the `PATH` that the client starts with. If it is not, give the full path to it in `command`.
 
+To share a running server with several clients, start Streamable HTTP instead of stdio:
+
+```bash
+anyface /path/to/tools.py --mcp --http --host 127.0.0.1 --port 8000 --token-env ANYFACE_TOKEN
+```
+
+Set `ANYFACE_TOKEN` to a secret of at least 16 characters in the server environment. Configure the client with the Streamable HTTP URL `http://127.0.0.1:8000/mcp` and send the same secret in the `Authorization: Bearer <token>` header. Omit `--token-env` to run locally without a token.
+
 ### Several functions in one file
 
 ```bash
