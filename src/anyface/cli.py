@@ -148,8 +148,10 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
 
 
 def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
+    required_lists = [param for param in spec.params if param.required and param.kind == "list"]
+    first_required_list = required_lists[0] if required_lists else None
     for param in spec.params:
-        add_argument(parser, param)
+        add_argument(parser, param, positional_list=param is first_required_list)
 
 
 class FlagAction(argparse.Action):
@@ -187,7 +189,7 @@ def add_model_arguments(parser: argparse.ArgumentParser, param: Param) -> None:
         group.add_argument(option_name(field, param), type=text_converter(field), required=required, **options)
 
 
-def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
+def add_argument(parser: argparse.ArgumentParser, param: Param, positional_list: bool = False) -> None:
     if param.kind == "model":
         add_model_arguments(parser, param)
         return
@@ -213,7 +215,7 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
     if param.kind == "choice" or (param.kind == "list" and param.item_kind == "choice"):
         options["metavar"] = "{" + ",".join(param.choice_labels) + "}"
 
-    if param.required:
+    if param.required and (param.kind != "list" or positional_list):
         if param.kind == "list":
             options["nargs"] = "+"
         parser.add_argument(param.name, **options)
@@ -221,6 +223,9 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
 
     if param.kind == "list":
         options["nargs"] = "*"
+        if param.required:
+            options["nargs"] = "+"
+            options["required"] = True
     parser.add_argument(flag, dest=param.name, default=param.default, **options)
 
 
