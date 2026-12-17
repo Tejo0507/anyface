@@ -8,13 +8,14 @@ from typing import Any
 
 from anyface.output import to_jsonable, to_line
 from anyface.progress import Progress
+from anyface.security import bearer_token, is_trusted_host, tokens_match, trusted_hosts, warn_if_public
 from anyface.spec import FunctionSpec
 
 INSTALL_HINT = 'The MCP server needs extra packages. Install them with: pip install "anyface-py[mcp]"'
 
 
-def create_mcp(specs: list[FunctionSpec], title: str) -> Any:
-    server = server_class()(title)
+def create_mcp(specs: list[FunctionSpec], title: str, **options: Any) -> Any:
+    server = server_class()(title, **options)
     for spec in specs:
         server.add_tool(make_tool(spec), name=spec.name, description=spec.description or spec.name)
     return server
@@ -136,3 +137,43 @@ def mcp_progress(context: Any, loop: asyncio.AbstractEventLoop) -> Progress:
 def serve_mcp(specs: list[FunctionSpec], title: str) -> None:
     # stdout carries the MCP protocol, so nothing else may be printed here.
     create_mcp(specs, title).run()
+
+
+def create_mcp_http(specs: list[FunctionSpec], title: str, host: str, token: str | None) -> Any:
+    cls = server_class()
+    if not hasattr(cls, "streamable_http_app"):
+        raise SystemExit("Streamable HTTP needs a newer MCP SDK. Run: pip install --upgrade mcp")
+    from starlette.datastructures import Headers
+    from starlette.responses import JSONResponse
+
+    # SDK 1 configures its bind host on FastMCP, SDK 2 on the HTTP app.
+    if "host" in inspect.signature(cls.streamable_http_app).parameters:
+        app = create_mcp(specs, title).streamable_http_app(host=host)
+    else:
+        app = create_mcp(specs, title, host=host).streamable_http_app()
+    allowed = trusted_hosts(host)
+
+    async def guarded(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            headers = Headers(scope=scope)
+            if not is_trusted_host(headers.get("host"), allowed):
+                await JSONResponse({"detail": "Untrusted host."}, 400)(scope, receive, send)
+                return
+            if token is not None and not tokens_match(bearer_token(headers.get("authorization")), token):
+                response = JSONResponse({"detail": "Bearer token required."}, 401, {"WWW-Authenticate": "Bearer"})
+                await response(scope, receive, send)
+                return
+        await app(scope, receive, send)
+
+    return guarded
+
+
+def serve_mcp_http(specs: list[FunctionSpec], title: str, host: str, port: int, token: str | None) -> None:
+    from anyface.rest import run_server
+    from anyface.web import check_port_free, display_host
+
+    check_port_free(host, port)
+    app = create_mcp_http(specs, title, host, token)
+    warn_if_public(host, "MCP server", protected=token is not None)
+    print(f"anyface: MCP server running at http://{display_host(host)}:{port}/mcp")
+    run_server(app, host, port)
