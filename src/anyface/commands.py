@@ -54,10 +54,13 @@ def command_inputs(spec: FunctionSpec, values: dict[str, Any]) -> list[tuple[Par
     # Each input with its option and value. A model's fields are always options, such as --size-width;
     # other required parameters are positional.
     inputs = []
+    required_lists = [param for param in spec.params if param.required and param.kind == "list"]
+    first_required_list = required_lists[0] if required_lists else None
     for param in spec.params:
         value = values.get(param.name)
         if param.kind != "model":
-            inputs.append((param, option_name(param), value, param.required))
+            positional = param.required and (param.kind != "list" or param is first_required_list)
+            inputs.append((param, option_name(param), value, positional))
             continue
         if value is None:
             continue
