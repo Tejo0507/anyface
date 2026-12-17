@@ -18,6 +18,13 @@ DATE_FORMATS = {"date": "YYYY-MM-DD", "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +H
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
 
 
+class BooleanFlag(argparse.BooleanOptionalAction):
+    # BooleanOptionalAction calls every "--no-..." option negative, so a parameter named no_color would
+    # make --no-color False. The first option string is the positive form, so compare against it.
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, option_string == self.option_strings[0])
+
+
 def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     parser = build_parser(specs, prog)
     args = parser.parse_args(argv)
@@ -158,9 +165,7 @@ def add_model_arguments(parser: argparse.ArgumentParser, param: Param) -> None:
         options: dict[str, Any] = {"dest": field_dest(param, field), "default": None, "help": describe(field)}
         required = param.required and field.required
         if field.kind == "bool":
-            group.add_argument(
-                option_name(field, param), action=argparse.BooleanOptionalAction, required=required, **options
-            )
+            group.add_argument(option_name(field, param), action=BooleanFlag, required=required, **options)
             continue
         if field.kind == "list":
             options["nargs"] = "+" if required else "*"
@@ -180,7 +185,7 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
         parser.add_argument(
             flag,
             dest=param.name,
-            action=argparse.BooleanOptionalAction,
+            action=BooleanFlag,
             default=None if param.required else param.default,
             required=param.required,
             help=help_text,

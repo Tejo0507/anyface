@@ -975,3 +975,15 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+def test_cli_boolean_named_no_something_takes_its_positive_flag():
+    app = App()
+
+    @app
+    def render(no_color: bool = False) -> bool:
+        return no_color
+
+    assert app.run(["--no-color"]) is True
+    assert app.run(["--no-no-color"]) is False
+    assert app.run([]) is False
