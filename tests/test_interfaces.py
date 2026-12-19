@@ -882,14 +882,15 @@ def test_two_required_lists_use_required_option_and_web_command():
 
     @app
     def pair(names: list[str], scores: list[int]) -> str:
-        return str(list(zip(names, scores)))
+        return str(list(zip(names, scores, strict=True)))
 
     spec = app.specs["pair"]
     parser = build_parser([spec], "app.py")
     assert parser.parse_args(["alice", "bob", "--scores", "1", "2"]).scores == [1, 2]
     command = cli_command(["python", "app.py"], spec, {"names": ["alice", "bob"], "scores": [1, 2]}, False)
-    assert command == "python app.py alice bob --scores 1 2"
-    assert parser.parse_args(shlex.split(command)[2:]).scores == [1, 2]
+    assert command == "python app.py --scores 1 2 -- alice bob"
+    parsed = parser.parse_args(shlex.split(command)[2:])
+    assert (parsed.names, parsed.scores) == (["alice", "bob"], [1, 2])
 
 
 def test_web_result_hides_commands_for_uploaded_files():
