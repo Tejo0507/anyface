@@ -820,6 +820,27 @@ def test_cli_command_survives_dashes_and_list_options():
     assert cli_command(["prog"], spec, {"name": "bob", "prefix": "Hi", "tags": ["-a"]}, subcommand=False) is None
 
 
+def test_two_required_lists_use_required_option_and_web_command():
+    import shlex
+
+    from anyface.cli import build_parser
+    from anyface.commands import cli_command
+
+    app = App()
+
+    @app
+    def pair(names: list[str], scores: list[int]) -> str:
+        return str(list(zip(names, scores, strict=True)))
+
+    spec = app.specs["pair"]
+    parser = build_parser([spec], "app.py")
+    assert parser.parse_args(["alice", "bob", "--scores", "1", "2"]).scores == [1, 2]
+    command = cli_command(["python", "app.py"], spec, {"names": ["alice", "bob"], "scores": [1, 2]}, False)
+    assert command == "python app.py --scores 1 2 -- alice bob"
+    parsed = parser.parse_args(shlex.split(command)[2:])
+    assert (parsed.names, parsed.scores) == (["alice", "bob"], [1, 2])
+
+
 def test_web_result_hides_commands_for_uploaded_files():
     specs = list(make_app().specs.values())
     boundary = "x"
