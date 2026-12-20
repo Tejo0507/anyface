@@ -28,10 +28,18 @@ def cli_command(prefix: Sequence[str], spec: FunctionSpec, values: dict[str, Any
             continue
         if not param.required and value == param.default:
             continue
-        words = [cli_text(item) for item in value] if param.kind == "list" else [cli_text(value)]
+        if param.kind == "dict":
+            words = [f"{key}={cli_text(item)}" for key, item in value.items()]
+        elif param.kind == "list":
+            words = [cli_text(item) for item in value]
+        else:
+            words = [cli_text(value)]
+        if param.kind == "dict" and not words:
+            # "--labels" needs at least one pair, so an empty mapping can't be written.
+            return None
         if positional:
             positionals.extend(words)
-        elif param.kind == "list":
+        elif param.kind in ("list", "dict"):
             # A list option takes every word up to the next option, so an item like "-a" can't be written at all.
             if any(looks_like_option(word) for word in words):
                 return None
@@ -57,7 +65,8 @@ def command_inputs(spec: FunctionSpec, values: dict[str, Any]) -> list[tuple[Par
     for param in spec.params:
         value = values.get(param.name)
         if param.kind != "model":
-            inputs.append((param, option_name(param), value, param.required))
+            # A mapping is always written as --name key=value, even when it is required.
+            inputs.append((param, option_name(param), value, param.required and param.kind != "dict"))
             continue
         if value is None:
             continue

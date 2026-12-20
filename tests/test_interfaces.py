@@ -939,6 +939,55 @@ def test_lists_of_choices_and_dates_in_every_interface(capsys):
     assert "2026-12-08T14:30:00+00:00" in str(result)
 
 
+def test_dict_parameters_in_every_interface(capsys):
+    from fastapi.testclient import TestClient
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def stock(counts: dict[str, int], flags: dict[str, bool] | None = None, labels: dict = {"env": "dev"}) -> dict:  # noqa: B006
+        return {"total": sum(counts.values()), "flags": flags, "labels": labels}
+
+    assert app.run(["--counts", "apples=3", "pears=4", "--counts", "plums=1"])["total"] == 8
+    assert app.run(["--counts", "a=1", "--flags", "fresh=yes"])["flags"] == {"fresh": True}
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        app.run(["--counts", "apples=many"])
+    assert "counts[apples]: invalid literal for int()" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        app.run(["--counts", "apples"])
+    assert "counts: expected key=value, got 'apples'" in capsys.readouterr().err
+
+    with closing(WebApp(list(app.specs.values()), "Stock", command=["python", "app.py"])) as web:
+        form = web.handle_get("/").body.decode()
+        assert 'placeholder="One key=value per line"' in form
+        assert ">env=dev</textarea>" in form
+        page = unescape(
+            web.handle_post("/run/stock", "application/x-www-form-urlencoded", b"counts=a%3D2%0D%0Ab%3D5").body.decode()
+        )
+        assert '"total": 7' in page
+        assert "python app.py --counts a=2 b=5" in page
+        invalid = web.handle_post("/run/stock", "application/x-www-form-urlencoded", b"counts=a%3Dx").body.decode()
+        assert 'id="counts-error">counts[a]:' in invalid
+
+    api = create_api(list(app.specs.values()), "Stock")
+    properties = api.openapi()["components"]["schemas"]["stock_input"]["properties"]
+    assert properties["counts"] == {"additionalProperties": {"type": "integer"}, "title": "Counts", "type": "object"}
+    client = TestClient(api, base_url="http://localhost")
+    assert client.post("/stock", json={"counts": {"a": 1, "b": 2}}).json()["result"]["total"] == 3
+    assert client.post("/stock", json={"counts": {"a": "x"}}).status_code == 422
+
+    server = create_mcp(list(app.specs.values()), "Stock")
+    (tool,) = asyncio.run(server.list_tools())
+    schema = tool.input_schema if hasattr(tool, "input_schema") else tool.inputSchema
+    assert schema["properties"]["counts"]["additionalProperties"] == {"type": "integer"}
+    # Older MCP SDKs indent the JSON result, newer ones send it compact.
+    assert re.search(r'"total": ?9\b', str(asyncio.run(server.call_tool("stock", {"counts": {"a": 4, "b": 5}}))))
+
+
 def generator_app() -> App:
     app = App(title="Tools")
 
