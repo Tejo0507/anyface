@@ -278,6 +278,7 @@ server.stop()       # frees the port, so serve() can be called again
 | `list[date]`, `list[datetime]` | several values | one item per line | array of string (`date` / `date-time`) |
 | `list[Path]` | several paths | multi-file upload | array of paths |
 | `tuple[X, ...]`, `set[X]`, `frozenset[X]` | like a list | like a list | array |
+| `dict[str, X]` with `X` as `str`, `int`, `float` or `bool` | `--labels key=value`, repeated | one `key=value` per line | object |
 | a dataclass or Pydantic model | `--size-width` per field | grouped fields | object |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
 
