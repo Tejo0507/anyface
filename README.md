@@ -136,6 +136,8 @@ Use both flags, `--web --api`, to serve the form and the API from one process on
 
 Under each result, the web form shows the same call as a command line, and as a `curl` request when the API is served too, so a run that worked in the browser can go straight into a script. With `--token-env`, the `curl` line reads the token from `$ANYFACE_TOKEN` and never shows it. Runs that uploaded a file skip both lines, because the file only exists on the server.
 
+A result that is a list of dicts with the same keys, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
+
 Add `--reload` to `--web`, `--api` or both while you are building a tool. The server restarts on the same host, port and token whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save instead of exiting. `--reload` does not work with `--mcp`, because MCP clients start and restart a stdio server themselves.
 
 ### Streaming generator output
