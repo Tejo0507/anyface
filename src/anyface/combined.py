@@ -17,6 +17,7 @@ from anyface.web import (
     display_host,
     local_url,
     message_page,
+    proxy_note,
 )
 
 API_PREFIX = "/api"
@@ -31,7 +32,7 @@ def create_combined_app(web: WebApp, api: Any) -> Any:
     from starlette.routing import Mount, Route
 
     def api_home(request: Any) -> RedirectResponse:
-        return RedirectResponse(f"{API_PREFIX}/docs")
+        return RedirectResponse(f"{web.root}{API_PREFIX}/docs")
 
     return Starlette(routes=[Route(API_PREFIX, api_home), Mount(API_PREFIX, app=api), Mount("/", app=web_asgi(web))])
 
@@ -118,17 +119,30 @@ def serve_web_and_api(
     token_env: str | None = None,
     open_browser: bool = False,
     cors_origins: Sequence[str] | None = None,
+    root_path: str = "",
 ) -> None:
     check_port_free(host, port)
     api = create_api(specs, title, bind_host=host, token=token, cors_origins=cors_origins)
     api_url = local_url(host, port) + API_PREFIX
-    web = WebApp(specs, title, bind_host=host, token=token, command=command, api_url=api_url, token_env=token_env)
+    web = WebApp(
+        specs,
+        title,
+        bind_host=host,
+        token=token,
+        command=command,
+        api_url=api_url,
+        token_env=token_env,
+        root_path=root_path,
+    )
     app = create_combined_app(web, api)
     warn_if_public(host, "server for the web form and REST API", protected=token is not None)
     address = f"http://{display_host(host)}:{port}"
-    print(f"anyface: web form at {address}, REST API at {address}{API_PREFIX}/docs  (Ctrl+C to stop)")
+    print(
+        f"anyface: web form at {address}, REST API at {address}{API_PREFIX}/docs  (Ctrl+C to stop)"
+        + proxy_note(web.root)
+    )
     try:
-        run_server(app, host, port, open_url=local_url(host, port) if open_browser else None)
+        run_server(app, host, port, open_url=local_url(host, port) if open_browser else None, root_path=web.root)
     finally:
         web.close()
 
