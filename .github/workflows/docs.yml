@@ -1,0 +1,69 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[docs]"
+      - run: mkdocs build --strict
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Builds the containers the deployment guides describe and checks that they answer,
+  # so the guides can't fall out of step with anyface.
+  guides:
+    runs-on: ubuntu-latest
+    env:
+      ANYFACE_TOKEN: a-token-only-used-in-this-check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker and Caddy (docs/deploy.md)
+        working-directory: examples/deploy
+        run: |
+          docker compose up --build --detach --wait
+          for attempt in $(seq 30); do curl --fail --silent --insecure https://localhost/health && break; sleep 1; done
+          curl --fail --silent --insecure https://localhost/health
+          # Without the token the form redirects to the login page; with it the API answers.
+          test "$(curl --silent --insecure --output /dev/null --write-out '%{redirect_url}' https://localhost/)" = "https://localhost/login"
+          curl --fail --silent --insecure -X POST https://localhost/api/word_count \
+            -H "Authorization: Bearer $ANYFACE_TOKEN" -H "Content-Type: application/json" \
+            -d '{"text": "one two three"}' | grep '"words":3'
+          docker compose down
+
+      - name: Hugging Face Space (docs/huggingface-spaces.md)
+        working-directory: examples/huggingface-space
+        run: |
+          docker build --tag space .
+          docker run --detach --publish 7860:7860 --env ANYFACE_TOKEN --user 1000 space
+          for attempt in $(seq 30); do curl --fail --silent http://localhost:7860/health && break; sleep 1; done
+          # Spaces send their own host name, which a public bind accepts.
+          curl --fail --silent --header "Host: someone-word-count.hf.space" http://localhost:7860/health
