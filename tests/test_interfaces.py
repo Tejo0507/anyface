@@ -82,6 +82,41 @@ def test_results_are_shown_as_json_whatever_their_shape():
     assert json.loads(to_text(numbers())) == [1, 2]
 
 
+def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
+    class Frame:
+        # Stands in for a pandas DataFrame, which is only recognised by its to_dict method.
+        def to_dict(self, orient: str) -> list[dict]:
+            assert orient == "records"
+            return [{"city": "Pune", "people": 3}]
+
+    app = App()
+
+    @app
+    def customers(count: int = 2, frame: bool = False) -> list[dict]:
+        if frame:
+            return Frame()
+        return [{"name": f"<b>{n}</b>", "spent": n * 1.5, "tags": ["new"], "vip": None} for n in range(count)]
+
+    @app
+    def ragged() -> list[dict]:
+        return [{"a": 1}, {"b": 2}]
+
+    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
+        page = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=2").body.decode()
+        assert '<th scope="col">name</th><th scope="col" class="number">spent</th>' in page
+        assert '<td>&lt;b&gt;1&lt;/b&gt;</td><td class="number">1.5</td><td>[&quot;new&quot;]</td><td></td>' in page
+        assert "<details><summary>JSON</summary>" in page and "<b>" not in page
+
+        long = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
+        assert long.count("<tr>") == 501 and "Showing the first 500 of 501 rows; 1 more are in the JSON." in long
+
+        frame = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"frame=on").body.decode()
+        assert '<td>Pune</td><td class="number">3</td>' in frame
+
+        # Rows with different keys stay plain JSON.
+        assert "<table>" not in web.handle_post("/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+
+
 def test_cli_rejects_bad_values():
     with pytest.raises(SystemExit):
         make_app().run(["shout", "hi", "--times", "many"])
