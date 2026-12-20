@@ -14,7 +14,7 @@ from anyface.spec import FunctionSpec, build_spec
 F = TypeVar("F", bound=Callable[..., Any])
 
 SERVER_FLAGS = ("--web", "--api", "--mcp")
-RESERVED_NAMES = {"web", "api", "mcp", "help"}
+RESERVED_NAMES = {"web", "api", "mcp", "help", "completion"}
 
 
 class App:
@@ -48,6 +48,9 @@ class App:
         prog = prog or Path(sys.argv[0]).name or "app"
         title = self.title or Path(sys.argv[0]).stem or "anyface"
 
+        if argv[:1] == ["--completion"]:
+            print(completion(specs, argv[1:], prog), end="")
+            return None
         if not any(flag in argv for flag in SERVER_FLAGS):
             from anyface.cli import run_cli
 
@@ -139,7 +142,17 @@ def page_url(options: argparse.Namespace) -> str:
     return url if options.web else url + "/docs"
 
 
-def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
+def completion(specs: list[FunctionSpec], args: list[str], prog: str) -> str:
+    from anyface.completion import SHELLS, completion_script
+
+    if len(args) != 1 or args[0] not in SHELLS:
+        raise SystemExit(f"usage: {prog} --completion {{{','.join(SHELLS)}}}")
+    # The server's own options, read from its parser so the script never falls behind it.
+    server_options = [flag for action in server_parser(prog)._actions for flag in action.option_strings if flag != "-h"]
+    return completion_script(specs, prog, args[0], server_options)
+
+
+def server_parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=prog, description="Serve the registered functions.")
     parser.add_argument("--web", action="store_true", help="open a web form in the browser")
     parser.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs (under /api with --web)")
@@ -162,6 +175,11 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
     )
     parser.add_argument("--reload", action="store_true", help="restart the server when the script changes")
     parser.add_argument("--open", action="store_true", help="open the web form, or the API docs, in your browser")
+    return parser
+
+
+def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
+    parser = server_parser(prog)
     options = parser.parse_args(argv)
     if options.open and options.mcp:
         parser.error("--open works with --web and --api; an MCP server has no page to open.")
