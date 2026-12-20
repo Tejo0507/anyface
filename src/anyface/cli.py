@@ -110,6 +110,8 @@ def cli_value(param: Param, args: argparse.Namespace) -> Any:
         return param.convert(given)
 
     value = getattr(args, param.name)
+    if param.kind == "dict":
+        return param.default if value is None else param.convert(value)
     # argparse collects several values into a list; a set or tuple parameter gets its own type back.
     if param.kind == "list" and value is not None:
         return param.container(value)
@@ -162,6 +164,9 @@ def add_model_arguments(parser: argparse.ArgumentParser, param: Param) -> None:
                 option_name(field, param), action=argparse.BooleanOptionalAction, required=required, **options
             )
             continue
+        if field.kind == "dict":
+            add_dict_option(group, option_name(field, param), required=required, **options)
+            continue
         if field.kind == "list":
             options["nargs"] = "+" if required else "*"
         if field.kind == "choice" or (field.kind == "list" and field.item_kind == "choice"):
@@ -187,6 +192,10 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
         )
         return
 
+    if param.kind == "dict":
+        add_dict_option(parser, flag, dest=param.name, default=None, required=param.required, help=help_text)
+        return
+
     options: dict[str, Any] = {"type": text_converter(param), "help": help_text}
     if param.kind == "choice" or (param.kind == "list" and param.item_kind == "choice"):
         options["metavar"] = "{" + ",".join(param.choice_labels) + "}"
@@ -202,6 +211,11 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
     parser.add_argument(flag, dest=param.name, default=param.default, **options)
 
 
+def add_dict_option(parser: Any, flag: str, **options: Any) -> None:
+    # Both "--labels a=1 b=2" and "--labels a=1 --labels b=2" work; the pairs are checked once all are read.
+    parser.add_argument(flag, action="extend", nargs="+", metavar="KEY=VALUE", **options)
+
+
 def describe(param: Param) -> str | None:
     parts = [param.help] if param.help else []
     date_kind = param.item_kind if param.kind == "list" else param.kind
@@ -209,9 +223,12 @@ def describe(param: Param) -> str | None:
         parts.append(f"(format: {DATE_FORMATS[date_kind]})")
     if not param.required and param.default is not None and param.kind != "bool":
         default = param.default
-        shown = (
-            ", ".join(item_text(item) for item in default) if isinstance(default, CONTAINERS) else choice_label(default)
-        )
+        if isinstance(default, dict):
+            shown = ", ".join(f"{key}={item_text(item)}" for key, item in default.items())
+        elif isinstance(default, CONTAINERS):
+            shown = ", ".join(item_text(item) for item in default)
+        else:
+            shown = choice_label(default)
         parts.append(f"(default: {shown})")
     return " ".join(parts) or None
 

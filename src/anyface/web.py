@@ -385,7 +385,7 @@ class WebApp:
         if param.kind == "list" and param.item_kind == "choice":
             return fields.get(param.name) or None
         text = first(fields, param.name)
-        if param.kind == "list":
+        if param.kind in ("list", "dict"):
             lines = [line.strip() for line in text.splitlines() if line.strip()]
             return lines or None
         if not text.strip():
@@ -685,6 +685,8 @@ def render_control(param: Param, text: str, accessibility: str = "") -> str:
         return f"<select {attrs}>{blank}{options}</select>"
     if param.kind == "list":
         return f'<textarea {attrs} placeholder="One item per line"{required}>{escape(text)}</textarea>'
+    if param.kind == "dict":
+        return f'<textarea {attrs} placeholder="One key=value per line"{required}>{escape(text)}</textarea>'
     if param.kind in ("int", "float"):
         step = "1" if param.kind == "int" else "any"
         return f'<input type="number" step="{step}" {attrs} value="{escape(text)}"{required}>'
@@ -704,6 +706,8 @@ def current_text(param: Param, fields: Fields) -> str:
         return "\n".join(
             item.isoformat() if hasattr(item, "isoformat") else choice_label(item) for item in param.default
         )
+    if param.kind == "dict":
+        return "\n".join(f"{key}={item}" for key, item in param.default.items())
     if param.kind in ("date", "datetime") and isinstance(param.default, param.base_type):
         if param.kind == "datetime":
             if param.default.utcoffset() is not None or param.default.microsecond % 1000:
