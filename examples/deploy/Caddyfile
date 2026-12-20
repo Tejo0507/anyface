@@ -1,0 +1,5 @@
+# Caddy gets and renews a certificate for DOMAIN by itself. Left unset, it serves https://localhost
+# with its own local certificate, which is handy for trying the setup out.
+{$DOMAIN:localhost} {
+	reverse_proxy app:8000
+}
