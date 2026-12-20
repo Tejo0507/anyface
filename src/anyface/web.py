@@ -5,6 +5,7 @@ import email.policy
 import hashlib
 import hmac
 import mimetypes
+import re
 import secrets
 import socket
 import sys
@@ -58,6 +59,7 @@ REFRESH_SECONDS = 1
 MAX_JOBS = 100
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
+ROOT_PATH_PART = re.compile(r"[A-Za-z0-9._~-]+")
 
 # Ctrl+Enter submits the form from any field, and the Copy buttons on text results use the clipboard.
 # The page allows this one script by its hash, so no other script can run.
@@ -182,9 +184,12 @@ class WebApp:
         command: Sequence[str] | None = None,
         api_url: str | None = None,
         token_env: str | None = None,
+        root_path: str = "",
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
+        # The sub-path a reverse proxy serves the form under, such as "/tools"; every link starts with it.
+        self.root = clean_root_path(root_path)
         # How to run the same call outside the browser; each line is shown only when it is set.
         self.command = list(command) if command else None
         self.api_url = api_url
@@ -215,11 +220,18 @@ class WebApp:
         return None
 
     def require_login(self, method: str, path: str, headers: Mapping[str, str]) -> Response | None:
-        if self.token is None or clean_path(path) in OPEN_PATHS or self.is_logged_in(headers):
+        if self.token is None or self.local_path(path) in OPEN_PATHS or self.is_logged_in(headers):
             return None
         if method == "POST":
             return message_page(401, "Log in first", "Your session has ended. Log in again, then run the form.")
-        return redirect("/login")
+        return redirect(self.root + "/login")
+
+    def local_path(self, path: str) -> str:
+        # Most proxies strip the sub-path before passing a request on; one that keeps it works too.
+        path = clean_path(path)
+        if self.root and (path == self.root or path.startswith(self.root + "/")):
+            return path[len(self.root) :] or "/"
+        return path
 
     def is_logged_in(self, headers: Mapping[str, str]) -> bool:
         cookie = SimpleCookie(headers.get("Cookie") or "").get(SESSION_COOKIE)
@@ -229,17 +241,17 @@ class WebApp:
 
     def log_in(self, fields: Fields) -> Response:
         if not tokens_match(first(fields, "token").strip(), self.token):
-            return login_page("That token is not right.", status=401)
+            return login_page("That token is not right.", status=401, root=self.root)
         # HttpOnly hides the cookie from scripts; SameSite=Strict keeps other sites from sending it.
-        cookie = f"{SESSION_COOKIE}={self.session}; HttpOnly; SameSite=Strict; Path=/"
-        return redirect("/", (("Set-Cookie", cookie),))
+        cookie = f"{SESSION_COOKIE}={self.session}; HttpOnly; SameSite=Strict; Path={self.root or '/'}"
+        return redirect(self.root + "/", (("Set-Cookie", cookie),))
 
     def handle_get(self, path: str) -> Response:
-        path = clean_path(path)
+        path = self.local_path(path)
         if path == "/health":
             return Response(200, b'{"status": "ok"}', content_type="application/json")
         if path == "/login":
-            return login_page() if self.token else redirect("/")
+            return login_page(root=self.root) if self.token else redirect(self.root + "/")
         if path == "/":
             if len(self.specs) == 1:
                 return self.form_page(next(iter(self.specs.values())))
@@ -252,15 +264,15 @@ class WebApp:
             return self.job_page(path[6:])
         if path == "/favicon.ico":
             return Response(204, b"")
-        return not_found()
+        return not_found(self.root)
 
     def handle_post(self, path: str, content_type: str, body: bytes) -> Response:
-        path = clean_path(path)
+        path = self.local_path(path)
         if path == "/login" and self.token:
             return self.log_in(parse_form(content_type, body)[0])
         spec = self.specs.get(path.removeprefix("/run/")) if path.startswith("/run/") else None
         if spec is None:
-            return not_found()
+            return not_found(self.root)
 
         fields, files = parse_form(content_type, body)
         values, errors = self.collect_values(spec, fields, files)
@@ -271,7 +283,7 @@ class WebApp:
         # Quick runs answer this request as before; slow ones move to a page that follows their progress.
         if job.finished.wait(self.wait_seconds):
             return self.finished_page(job)
-        return redirect(f"/jobs/{job.token}")
+        return redirect(f"{self.root}/jobs/{job.token}")
 
     def start_job(self, spec: FunctionSpec, fields: Fields, values: dict[str, Any]) -> Job:
         job = Job(secrets.token_urlsafe(16), spec, fields, values)
@@ -286,10 +298,10 @@ class WebApp:
     def job_page(self, token: str) -> Response:
         job = self.jobs.get(token)
         if job is None:
-            return not_found()
+            return not_found(self.root)
         if job.finished.is_set():
             return self.finished_page(job)
-        return running_page(job, back_link=len(self.specs) > 1)
+        return running_page(job, back_link=len(self.specs) > 1, root=self.root)
 
     def finished_page(self, job: Job) -> Response:
         # Built once, so reloading a finished job's page shows the same result and download links.
@@ -415,7 +427,7 @@ class WebApp:
         file = result if isinstance(result, Path) else self.save_result_bytes(bytes(result))
         token = secrets.token_urlsafe(16)
         self.downloads[token] = file
-        link = f"/download/{token}"
+        link = escape(f"{self.root}/download/{token}")
         name = escape(file.name)
         image = f'<img src="{link}" alt="{name}">' if file.suffix.lower() in IMAGE_SUFFIXES else ""
         return f'<div class="file">{image}<a href="{link}" download="{name}">Download {name}</a></div>'
@@ -434,20 +446,22 @@ class WebApp:
         submitted = fields is not None
         fields = fields or {}
         errors = errors or {}
-        back = '<header><a href="/">&larr; All functions</a></header>' if len(self.specs) > 1 else ""
+        back = back_header(self.root) if len(self.specs) > 1 else ""
         description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
         focus = focus_target(spec, errors)
         inputs = "".join(render_input(param, fields, errors, submitted, focus) for param in spec.params)
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
-            f'<form class="card" method="post" action="/run/{quote(spec.name)}" enctype="multipart/form-data">'
+            f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
+            ' enctype="multipart/form-data">'
             f'{inputs}<button type="submit">Run</button></form>{result_html}<script>{PAGE_SCRIPT}</script>'
         )
         return page(title_case(spec.name), body)
 
     def index_page(self) -> Response:
         links = "".join(
-            f'<a href="/run/{quote(spec.name)}">{escape(title_case(spec.name))}<span>{escape(spec.summary)}</span></a>'
+            f'<a href="{escape(self.root)}/run/{quote(spec.name)}">'
+            f"{escape(title_case(spec.name))}<span>{escape(spec.summary)}</span></a>"
             for spec in self.specs.values()
         )
         body = f'<h1>{escape(self.title)}</h1><nav class="card functions">{links}</nav>'
@@ -648,7 +662,7 @@ def current_text(param: Param, fields: Fields) -> str:
     return choice_label(param.default)
 
 
-def running_page(job: Job, back_link: bool) -> Response:
+def running_page(job: Job, back_link: bool, root: str = "") -> Response:
     spec = job.spec
     elapsed = f"{time.monotonic() - job.started:.0f} seconds so far."
     if job.progress is None:
@@ -657,7 +671,7 @@ def running_page(job: Job, back_link: bool) -> Response:
         done, total, message = job.progress
         bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else "<progress></progress>"
         status = progress_text(done, total, message)
-    back = '<header><a href="/">&larr; All functions</a></header>' if back_link else ""
+    back = back_header(root) if back_link else ""
     body = (
         f"{back}<h1>{escape(title_case(spec.name))}</h1>"
         f'<section class="card result running" aria-live="polite"><h2>Running</h2>{bar}'
@@ -680,12 +694,16 @@ def message_page(status: int, title: str, message: str) -> Response:
     return page(title, f"<h1>{escape(title)}</h1><p>{escape(message)}</p>", status=status)
 
 
-def login_page(error: str = "", status: int = 200) -> Response:
+def back_header(root: str) -> str:
+    return f'<header><a href="{escape(root)}/">&larr; All functions</a></header>'
+
+
+def login_page(error: str = "", status: int = 200, root: str = "") -> Response:
     error_html = f'<p class="field-error" id="token-error">{escape(error)}</p>' if error else ""
     accessibility = ' aria-describedby="token-error" aria-invalid="true"' if error else ""
     body = (
         "<h1>Log in</h1><p>This server asks for a token before it runs anything.</p>"
-        '<form class="card" method="post" action="/login">'
+        f'<form class="card" method="post" action="{escape(root)}/login">'
         '<div class="field"><label for="token">Token</label>'
         f'<input type="password" id="token" name="token"{accessibility}'
         ' autocomplete="current-password" required autofocus>'
@@ -707,8 +725,21 @@ def clean_path(path: str) -> str:
     return unquote(path.split("?")[0])
 
 
-def not_found() -> Response:
-    return page("Not found", '<h1>Not found</h1><p><a href="/">Back to the start</a></p>', status=404)
+def not_found(root: str = "") -> Response:
+    return page("Not found", f'<h1>Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404)
+
+
+def proxy_note(root: str) -> str:
+    return f"\nanyface: links start with {root}, for a reverse proxy that serves this under that path" if root else ""
+
+
+def clean_root_path(text: str | None) -> str:
+    # "/tools", "tools" and "/tools/" all mean the same sub-path; "/" or nothing means none.
+    parts = [part for part in (text or "").split("/") if part]
+    for part in parts:
+        if not ROOT_PATH_PART.fullmatch(part) or part in (".", ".."):
+            raise ValueError(f"--root-path can only hold letters, digits and - . _ ~ between slashes, not {text!r}.")
+    return "".join(f"/{part}" for part in parts)
 
 
 def title_case(name: str) -> str:
@@ -796,8 +827,9 @@ def serve_web(
     token: str | None = None,
     command: Sequence[str] | None = None,
     open_browser: bool = False,
+    root_path: str = "",
 ) -> None:
-    app = WebApp(specs, title, bind_host=host, token=token, command=command)
+    app = WebApp(specs, title, bind_host=host, token=token, command=command, root_path=root_path)
     try:
         server = FormServer((host, port), make_handler(app))
     except OSError as error:
@@ -805,7 +837,7 @@ def serve_web(
         raise SystemExit(port_message(port, error)) from None
 
     warn_if_public(host, "web form", protected=token is not None)
-    print(f"anyface: web form running at http://{display_host(host)}:{port}  (Ctrl+C to stop)")
+    print(f"anyface: web form running at http://{display_host(host)}:{port}  (Ctrl+C to stop){proxy_note(app.root)}")
     if open_browser:
         from anyface.browser import open_browser as open_page
 
