@@ -169,6 +169,42 @@ def test_reload_is_refused_with_mcp():
     assert parse_server_options(["--web", "--reload"], "app").reload
 
 
+def test_title_flag_sets_app_title_in_server_modes_and_validates_value(tmp_path, monkeypatch):
+    import pytest
+
+    from anyface.app import App
+
+    script = tmp_path / "tools.py"
+    script.write_text(SCRIPT)
+    seen: list[tuple[str, list[str], list[str]]] = []
+
+    def fake_run(self, argv=None, **kwargs):
+        seen.append((self.title, list(argv or []), list(kwargs.get("restart") or [])))
+        return None
+
+    monkeypatch.setattr(App, "run", fake_run)
+
+    run_target([str(script), "--web"])
+    run_target([str(script), "--web", "--title", "Image tools", "--reload"])
+    run_target([str(script), "--title", "Image tools", "--mcp"])
+    assert seen == [
+        ("tools", ["--web"], [seen[0][2][0], "-m", "anyface", str(script)]),
+        (
+            "Image tools",
+            ["--web", "--reload"],
+            [seen[1][2][0], "-m", "anyface", str(script), "--title", "Image tools"],
+        ),
+        (
+            "Image tools",
+            ["--mcp"],
+            [seen[2][2][0], "-m", "anyface", str(script), "--title", "Image tools"],
+        ),
+    ]
+
+    with pytest.raises(SystemExit, match="--title requires a value"):
+        run_target([str(script), "--web", "--title"])
+
+
 def test_api_modes_give_a_friendly_error_when_the_port_is_taken(capsys):
     import socket
 
