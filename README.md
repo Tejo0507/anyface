@@ -166,7 +166,7 @@ anyface tools.py:resize,crop --api         # several functions
 anyface mypackage.images:resize --mcp      # a function from an installed module
 ```
 
-Functions with parameter types anyface doesn't support yet, such as `dict`, are skipped with a short note.
+Functions with parameter types anyface doesn't support yet, such as `complex`, are skipped with a short note.
 
 ### Calling the REST API
 
