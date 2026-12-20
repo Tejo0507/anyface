@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Fixed
+- A boolean parameter whose name starts with `no_`, such as `no_color`, can be switched on again: `--no-color` sets it to True and `--no-no-color` to False. Before, both meant False on Python 3.10 to 3.13, so the command the web form showed gave a different result, and on Python 3.14 the command line refused to start. Thanks to @stan270 for the report (#102).
 - `--api` and `--web --api` now print the same one-line message as `--web`, and exit with status 1, when the port is already taken, instead of printing the "running at" line and then uvicorn's raw bind error. `--host ::1 --api` also prints the address with brackets, like `http://[::1]:8000`. Thanks to @Wareeday (#88).
 - On Windows, `--web` and `serve(web=True)` now report a port that is already in use. Python's HTTP server turns on `SO_REUSEADDR`, which on Windows lets a second server take a port that is already taken.
 
