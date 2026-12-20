@@ -236,6 +236,18 @@ python text_tools.py slugify "Hello World" --separator _
 python text_tools.py --web     # a start page links to each function
 ```
 
+### Shell completion
+
+`--completion bash`, `zsh` or `powershell` prints a completion script for the command line: function names, `--options`, and the choices of a `Literal` or `Enum`, plus the server options after `--web`, `--api` or `--mcp`. It needs no extra package.
+
+```bash
+source <(./text_tools.py --completion bash)                     # in ~/.bashrc
+source <(./text_tools.py --completion zsh)                      # in ~/.zshrc, after compinit
+./text_tools.py --completion powershell | Out-String | Invoke-Expression   # in $PROFILE
+```
+
+The script completes the program by its own name, so use it when you run the tool as `./text_tools.py` (with `chmod +x` and a `#!/usr/bin/env python3` line) or as a command installed with your package, not as `python text_tools.py`. Choices with spaces or quotes are left out.
+
 ### Using it from code
 
 `anyface` is a ready-made `App`. Create your own when you want a separate set of functions or a custom title:
