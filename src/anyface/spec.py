@@ -32,6 +32,7 @@ SIMPLE_KINDS = {
     UUID: "uuid",
 }
 LIST_ITEM_KINDS = {"str", "int", "float", "path", "choice", "date", "datetime"}
+DICT_VALUE_KINDS = {"str", "int", "float", "bool"}
 # These all arrive as a list of values; the function gets back the container it asked for.
 CONTAINERS = (list, tuple, set, frozenset)
 
@@ -77,7 +78,22 @@ class Param:
         if self.kind == "list":
             items = value if isinstance(value, CONTAINERS) else [value]
             return self.container(convert_value(item, self.item_kind, self.name, self.choices) for item in items)
+        if self.kind == "dict":
+            return self.build_dict(value)
         return convert_value(value, self.kind, self.name, self.choices)
+
+    def build_dict(self, value: Any) -> dict[str, Any]:
+        # A JSON object arrives as a dict; the command line and the web form send "key=value" lines.
+        pairs = value.items() if isinstance(value, dict) else [self.split_pair(line) for line in as_lines(value)]
+        return {str(key): convert_value(item, self.item_kind, f"{self.name}[{key}]") for key, item in pairs}
+
+    def split_pair(self, line: str) -> tuple[str, str]:
+        key, sign, item = line.partition("=")
+        if not sign:
+            raise ConversionError(f"{self.name}: expected key=value, got {line!r}")
+        if not key.strip():
+            raise ConversionError(f"{self.name}: a key is missing before the = in {line!r}")
+        return key.strip(), item.strip()
 
     def build_model(self, value: Any) -> Any:
         if isinstance(value, self.base_type):
@@ -151,6 +167,14 @@ class FunctionSpec:
         if inspect.isawaitable(result):
             result = asyncio.run(result)
         return result
+
+
+def as_lines(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [line for line in value.splitlines() if line.strip()]
+    if isinstance(value, CONTAINERS):
+        return [str(line) for line in value]
+    raise ConversionError(f"expected key=value pairs, got {value!r}")
 
 
 def drain_async_generator(result: typing.AsyncIterator[Any]) -> typing.Iterator[Any]:
@@ -351,6 +375,9 @@ def classify(annotation: Any, name: str) -> tuple[str, Any, tuple[Any, ...], str
     if inspect.isclass(annotation) and issubclass(annotation, enum.Enum):
         return "choice", annotation, tuple(annotation), None
 
+    if (origin or annotation) is dict:
+        return classify_dict(annotation, name)
+
     if container_of(annotation) is not None:
         item_type = item_type_of(annotation, name)
         if typing.get_origin(item_type) is typing.Literal:
@@ -368,6 +395,16 @@ def classify(annotation: Any, name: str) -> tuple[str, Any, tuple[Any, ...], str
     raise UnsupportedTypeError(
         f"Parameter '{name}' has type {annotation!r}, which anyface can't turn into an input yet."
     )
+
+
+def classify_dict(annotation: Any, name: str) -> tuple[str, Any, tuple[Any, ...], str | None]:
+    key_type, value_type = typing.get_args(annotation) or (str, str)
+    value_kind = SIMPLE_KINDS.get(value_type)
+    if key_type is not str or value_kind not in DICT_VALUE_KINDS:
+        raise UnsupportedTypeError(
+            f"Parameter '{name}': only dict[str, X] with X as str, int, float or bool is supported, not {annotation!r}."
+        )
+    return "dict", value_type, (), value_kind
 
 
 def container_of(annotation: Any) -> type | None:
