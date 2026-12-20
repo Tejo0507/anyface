@@ -84,15 +84,18 @@ class App:
                 options.token_env,
                 options.open,
                 options.cors_origin,
+                options.root_path,
             )
         elif options.web:
             from anyface.web import serve_web
 
-            serve_web(specs, title, options.host, options.port, token, command, options.open)
+            serve_web(specs, title, options.host, options.port, token, command, options.open, options.root_path)
         elif options.api:
             from anyface.rest import serve_api
 
-            serve_api(specs, title, options.host, options.port, token, options.open, options.cors_origin)
+            serve_api(
+                specs, title, options.host, options.port, token, options.open, options.cors_origin, options.root_path
+            )
         else:
             from anyface.mcp_server import serve_mcp
 
@@ -160,6 +163,12 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
         metavar="NAME",
         help=f"require the token stored in environment variable NAME (default {DEFAULT_TOKEN_ENV})",
     )
+    parser.add_argument(
+        "--root-path",
+        default="",
+        metavar="PREFIX",
+        help="start every link with PREFIX, for a reverse proxy that serves this under a sub-path such as /tools",
+    )
     parser.add_argument("--reload", action="store_true", help="restart the server when the script changes")
     parser.add_argument("--open", action="store_true", help="open the web form, or the API docs, in your browser")
     options = parser.parse_args(argv)
@@ -175,4 +184,12 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
         parser.error("--cors-origin works with --api; the web form and MCP have no cross-origin callers.")
     if "*" in options.cors_origin and options.token_env:
         parser.error("--cors-origin '*' cannot be combined with --token-env; name each origin instead.")
+    if options.root_path and options.mcp:
+        parser.error("--root-path works with --web and --api; an MCP server over stdio has no links.")
+    from anyface.web import clean_root_path
+
+    try:
+        options.root_path = clean_root_path(options.root_path)
+    except ValueError as error:
+        parser.error(str(error))
     return options
