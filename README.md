@@ -367,6 +367,16 @@ python app.py --api --host 0.0.0.0 --token-env ANYFACE_TOKEN
 > [!WARNING]
 > Without `--token-env`, anyone who can reach a server on `--host 0.0.0.0` can run your functions, and anyface prints a warning when you do this. anyface serves plain HTTP, so on an untrusted network put a TLS proxy such as Caddy in front, or the token can be read in transit. `Path` parameters are real file paths, so through the REST API and MCP, the caller chooses which file your function reads.
 
+### Behind a reverse proxy on a sub-path
+
+When a proxy serves anyface under a sub-path such as `https://example.com/tools/`, pass the same path with `--root-path`, so every link, redirect and form action starts with it, and the API docs fetch their schema from the right place:
+
+```bash
+python app.py --web --api --root-path /tools
+```
+
+The proxy should strip the prefix before passing a request on, as Caddy's `handle_path /tools/*` and nginx's `proxy_pass http://127.0.0.1:8000/;` do. The web form also accepts requests that still carry it. In Git Bash on Windows, write `--root-path tools`, since Git Bash turns an argument like `/tools` into a Windows path.
+
 The full policy, and how to report a vulnerability privately, are in [SECURITY.md][security-link].
 
 ## `7` [Comparison](#7-comparison)

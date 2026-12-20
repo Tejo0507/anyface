@@ -314,6 +314,45 @@ def test_web_form_with_a_token_asks_to_log_in():
     assert web.guard("POST", "/run/shout", {**host, "Authorization": f"Bearer {TOKEN}"}) is None
 
 
+def test_root_path_prefixes_every_link_and_redirect(capsys):
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+    from anyface.web import clean_root_path
+
+    specs = list(make_app().specs.values())
+    with closing(WebApp(specs, "Tools", token=TOKEN, root_path="tools/")) as web:
+        host = {"Host": "localhost:8000"}
+        assert web.guard("GET", "/", host).headers == (("Location", "/tools/login"),)
+        assert 'action="/tools/login"' in web.handle_get("/login").body.decode()
+        logged_in = web.handle_post("/login", "application/x-www-form-urlencoded", f"token={TOKEN}".encode())
+        assert dict(logged_in.headers)["Location"] == "/tools/"
+        assert "Path=/tools" in dict(logged_in.headers)["Set-Cookie"]
+
+        index = web.handle_get("/").body.decode()
+        assert 'href="/tools/run/shout"' in index
+        # A proxy that passes the prefix on reaches the same pages as one that strips it.
+        form = web.handle_get("/tools/run/shout").body.decode()
+        assert 'action="/tools/run/shout"' in form and 'href="/tools/">' in form
+        assert 'href="/tools/">' in web.handle_get("/missing").body.decode()
+
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools")), base_url="http://localhost", root_path="/tools"
+        )
+        # uvicorn puts the prefix in front of the path it passes on, so the requests carry it too.
+        assert client.get("/tools/api", follow_redirects=False).headers["location"] == "/tools/api/docs"
+        assert "/tools/api/openapi.json" in client.get("/tools/api/docs").text
+        assert 'action="/tools/login"' in client.get("/tools/").text
+
+    assert clean_root_path("/") == "" and clean_root_path("/a/b/") == "/a/b"
+    with pytest.raises(ValueError, match="letters, digits"):
+        clean_root_path('/x"><script>')
+    with pytest.raises(SystemExit):
+        make_app().run(["--web", "--root-path", "/../etc"])
+    assert "--root-path can only hold" in capsys.readouterr().err
+
+
 def test_rest_api_with_a_token_needs_a_bearer_header():
     from fastapi.testclient import TestClient
 
@@ -659,19 +698,20 @@ def test_web_form_follows_a_slow_run_on_a_refreshing_page():
     import threading
 
     release = threading.Event()
-    with closing(WebApp(list(progress_app(release).specs.values()), "Tools")) as web:
+    with closing(WebApp(list(progress_app(release).specs.values()), "Tools", root_path="/tools")) as web:
         web.wait_seconds = 0.2
+
         answer = web.handle_post("/run/crunch", "application/x-www-form-urlencoded", b"count=3")
         assert answer.status == 303
         location = dict(answer.headers)["Location"]
-        assert location.startswith("/jobs/")
+        assert location.startswith("/tools/jobs/")
 
         running = web.handle_get(location).body.decode()
         assert '<meta http-equiv="refresh" content="1">' in running
         assert '<progress value="1" max="3"></progress>' in running and "1/3 (33%) item 1" in running
 
         release.set()
-        job = web.jobs[location.removeprefix("/jobs/")]
+        job = web.jobs[location.removeprefix("/tools/jobs/")]
         assert job.finished.wait(5)
         finished = web.handle_get(location).body.decode()
         assert "crunched 3" in finished and "refresh" not in finished
