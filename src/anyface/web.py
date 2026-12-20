@@ -4,6 +4,7 @@ import base64
 import email.policy
 import hashlib
 import hmac
+import json
 import mimetypes
 import secrets
 import socket
@@ -25,7 +26,7 @@ from typing import Any
 from urllib.parse import parse_qs, quote, unquote
 
 from anyface.commands import cli_command, curl_command
-from anyface.output import to_text
+from anyface.output import to_jsonable, to_text
 from anyface.progress import Progress, progress_text
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
@@ -58,6 +59,8 @@ REFRESH_SECONDS = 1
 MAX_JOBS = 100
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
+# A bigger table is slow to draw and hard to read; the full result is still in the JSON under it.
+MAX_TABLE_ROWS = 500
 
 # Ctrl+Enter submits the form from any field, and the Copy buttons on text results use the clipboard.
 # The page allows this one script by its hash, so no other script can run.
@@ -407,6 +410,9 @@ class WebApp:
         elif isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
             # Each file gets its own link; anything else in the list is still shown as text.
             parts = [self.file_link(item) if is_file_result(item) else text_block(item) for item in result]
+        elif (rows := table_rows(result)) is not None:
+            # The JSON stays one click away, so the Copy button still gives the exact data.
+            parts = [table_block(rows), f"<details><summary>JSON</summary>{text_block(rows)}</details>"]
         else:
             parts = [text_block(result)]
         return f'<section class="card result"><h2>Result</h2>{"".join(parts)}{commands_html}</section>'
@@ -492,6 +498,52 @@ def guess_suffix(content: bytes) -> str:
     if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
         return ".webp"
     return ".bin"
+
+
+def table_rows(result: Any) -> list[dict[Any, Any]] | None:
+    # A DataFrame is recognised by its to_dict method, so pandas stays optional.
+    if not isinstance(result, (list, tuple, dict)) and callable(getattr(result, "to_dict", None)):
+        try:
+            result = result.to_dict(orient="records")
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(result, (list, tuple)) or not result or not all(isinstance(row, dict) for row in result):
+        return None
+    keys = list(result[0])
+    if not keys or any(set(row) != set(keys) for row in result):
+        return None
+    return list(result)
+
+
+def table_block(rows: list[dict[Any, Any]]) -> str:
+    keys = list(rows[0])
+    # A column of numbers is right-aligned, its heading included, so the digits line up.
+    numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
+    number_class = ' class="number"'
+    head = "".join(f'<th scope="col"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys)
+    body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in rows[:MAX_TABLE_ROWS])
+    note = ""
+    if len(rows) > MAX_TABLE_ROWS:
+        left_out = len(rows) - MAX_TABLE_ROWS
+        note = (
+            f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
+            f"{left_out} more are in the JSON.</p>"
+        )
+    return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+
+
+def is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def table_cell(value: Any) -> str:
+    if is_number(value):
+        return f'<td class="number">{escape(str(value))}</td>'
+    if value is None:
+        return "<td></td>"
+    plain = to_jsonable(value)
+    text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
+    return f"<td>{escape(text)}</td>"
 
 
 def text_block(value: Any) -> str:
