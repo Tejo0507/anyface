@@ -4,7 +4,7 @@
 
 **Write a Python function once. Get a CLI, a web form, a REST API and an MCP tool.**
 
-[Quick Start](#2-quick-start) · [Usage](#4-usage) · [Security](#6-security) · [Contributing][contributing-link] · [Issues][issues-link]
+[Documentation][docs-link] · [Quick Start](#2-quick-start) · [Usage](#4-usage) · [Security](#6-security) · [Contributing][contributing-link] · [Issues][issues-link]
 
 </div>
 
@@ -117,6 +117,8 @@ ruff check .
 | `src/anyface/security.py` | Host and origin checks, and the warning for public addresses. |
 | `src/anyface/launcher.py` | The `anyface` command for serving existing scripts. |
 | `examples/` | Runnable demos: image resizing, CSV summaries, text tools, a unit converter, QR codes, Markdown to HTML and an async page fetch. |
+| `examples/deploy/`, `examples/huggingface-space/` | The files the deployment guides use, built and checked in CI. |
+| `docs/` | The documentation site, built with MkDocs Material (`pip install -e ".[docs]"`, then `mkdocs serve`). |
 | `tests/` | The test suite. |
 
 ## `4` [Usage](#4-usage)
@@ -428,7 +430,7 @@ Windows sometimes reserves that port range. anyface reports this clearly. Choose
 You get a clear error when the function is registered, naming the parameter and its type. The `anyface` command skips that function with a note instead.
 
 **Can I deploy it publicly?**
-Yes, with `--token-env` and behind a TLS proxy, or on a VPN. See [Requiring a token](#requiring-a-token).
+Yes, with `--token-env` and behind a TLS proxy, or on a VPN. The [Docker and Caddy guide][deploy-link] sets up a container with token login and HTTPS, and the [Hugging Face Spaces guide][spaces-link] puts a tool online for free. See also [Requiring a token](#requiring-a-token).
 
 ## `10` [Roadmap](#10-roadmap)
 
@@ -466,6 +468,9 @@ anyface is [MIT][license-link] licensed. Copyright © 2026 Tejo Sridhar M V S.
 
 [pypi-shield]: https://img.shields.io/pypi/v/anyface-py?style=flat-square&label=PyPI&color=3775A9
 [pypi-link]: https://pypi.org/project/anyface-py/
+[docs-link]: https://tejo0507.github.io/anyface/
+[deploy-link]: https://tejo0507.github.io/anyface/deploy/
+[spaces-link]: https://tejo0507.github.io/anyface/huggingface-spaces/
 [stars-shield]: https://img.shields.io/github/stars/Tejo0507/anyface?style=flat-square&label=stars
 [stars-link]: https://github.com/Tejo0507/anyface/stargazers
 [good-first-issue-link]: https://github.com/Tejo0507/anyface/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22
