@@ -152,6 +152,21 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
         add_argument(parser, param)
 
 
+class FlagAction(argparse.Action):
+    # Gives --flag and --no-flag, like argparse.BooleanOptionalAction. That one treats every option
+    # starting with --no- as the "off" one, and Python 3.14 refuses such names outright, so a parameter
+    # named no_color could never be switched on.
+    def __init__(self, option_strings, dest, **kwargs):
+        flag = option_strings[0]
+        super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, option_string == self.option_strings[0])
+
+    def format_usage(self):
+        return " | ".join(self.option_strings)
+
+
 def add_model_arguments(parser: argparse.ArgumentParser, param: Param) -> None:
     # Each field is an option such as --size-width. A field is only required when the whole model is,
     # and every default is None so the fields that were left out can be told apart.
@@ -160,9 +175,7 @@ def add_model_arguments(parser: argparse.ArgumentParser, param: Param) -> None:
         options: dict[str, Any] = {"dest": field_dest(param, field), "default": None, "help": describe(field)}
         required = param.required and field.required
         if field.kind == "bool":
-            group.add_argument(
-                option_name(field, param), action=argparse.BooleanOptionalAction, required=required, **options
-            )
+            group.add_argument(option_name(field, param), action=FlagAction, required=required, **options)
             continue
         if field.kind == "dict":
             add_dict_option(group, option_name(field, param), required=required, **options)
@@ -185,7 +198,7 @@ def add_argument(parser: argparse.ArgumentParser, param: Param) -> None:
         parser.add_argument(
             flag,
             dest=param.name,
-            action=argparse.BooleanOptionalAction,
+            action=FlagAction,
             default=None if param.required else param.default,
             required=param.required,
             help=help_text,

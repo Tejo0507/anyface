@@ -828,6 +828,23 @@ def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
     assert response.json() == {"result": "set ['b'] tuple (1, 2)"}
 
 
+def test_bool_parameter_whose_name_starts_with_no(capsys):
+    app = App()
+
+    @app
+    def paint(no_color: bool = False) -> bool:
+        return no_color
+
+    for args, expected in [(["--no-color"], "True"), (["--no-no-color"], "False")]:
+        app.run(args)
+        assert capsys.readouterr().out == expected + "\n", args
+
+    # The command the web form shows for a checked box gives the same result when run.
+    with closing(WebApp(list(app.specs.values()), "Tools", command=["python", "app.py"])) as web:
+        page = web.handle_post("/run/paint", "application/x-www-form-urlencoded", b"no_color=on").body.decode()
+        assert "python app.py --no-color</pre>" in page
+
+
 def test_cli_command_survives_dashes_and_list_options():
     import shlex
 
