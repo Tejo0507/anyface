@@ -909,7 +909,8 @@ def test_dict_parameters_in_every_interface(capsys):
     (tool,) = asyncio.run(server.list_tools())
     schema = tool.input_schema if hasattr(tool, "input_schema") else tool.inputSchema
     assert schema["properties"]["counts"]["additionalProperties"] == {"type": "integer"}
-    assert '"total": 9' in str(asyncio.run(server.call_tool("stock", {"counts": {"a": 4, "b": 5}}))).replace("\\n", "")
+    # Older MCP SDKs indent the JSON result, newer ones send it compact.
+    assert re.search(r'"total": ?9\b', str(asyncio.run(server.call_tool("stock", {"counts": {"a": 4, "b": 5}}))))
 
 
 def generator_app() -> App:
