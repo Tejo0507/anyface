@@ -138,14 +138,19 @@ def serve_api(
     token: str | None = None,
     open_browser: bool = False,
     cors_origins: Sequence[str] | None = None,
+    root_path: str = "",
 ) -> None:
-    from anyface.web import check_port_free, display_host, local_url
+    from anyface.web import check_port_free, clean_root_path, display_host, local_url, proxy_note
 
     check_port_free(host, port)
     app = create_api(specs, title, bind_host=host, token=token, cors_origins=cors_origins)
     warn_if_public(host, "REST API", protected=token is not None)
-    print(f"anyface: REST API running at http://{display_host(host)}:{port}  (docs at /docs, Ctrl+C to stop)")
-    run_server(app, host, port, open_url=local_url(host, port) + "/docs" if open_browser else None)
+    root = clean_root_path(root_path)
+    print(
+        f"anyface: REST API running at http://{display_host(host)}:{port}  (docs at /docs, Ctrl+C to stop)"
+        + proxy_note(root)
+    )
+    run_server(app, host, port, open_url=local_url(host, port) + "/docs" if open_browser else None, root_path=root)
 
 
 def start_api(
@@ -166,13 +171,14 @@ def start_api(
     return running
 
 
-def run_server(app: Any, host: str, port: int, open_url: str | None = None) -> None:
+def run_server(app: Any, host: str, port: int, open_url: str | None = None, root_path: str = "") -> None:
     try:
         import uvicorn
     except ImportError as error:
         raise SystemExit(INSTALL_HINT) from error
 
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    # root_path tells the docs page where a reverse proxy serves the API, so it fetches the schema from there.
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning", root_path=root_path))
     if open_url:
         from anyface.browser import open_when_started
 
