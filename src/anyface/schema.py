@@ -35,6 +35,8 @@ def json_type(param: Param) -> Any:
             base = list[temporal_type(param, param.item_kind)]
         else:
             base = list[JSON_TYPES[param.item_kind]]
+    elif param.kind == "dict":
+        base = dict[str, JSON_TYPES[param.item_kind]]
     elif param.kind in ("date", "datetime"):
         base = temporal_type(param, param.kind)
     else:
