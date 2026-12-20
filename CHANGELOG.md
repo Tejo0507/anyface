@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Fixed
 - A boolean parameter whose name starts with `no_`, such as `no_color`, can be switched on again: `--no-color` sets it to True and `--no-no-color` to False. Before, both meant False on Python 3.10 to 3.13, so the command the web form showed gave a different result, and on Python 3.14 the command line refused to start. Thanks to @stan270 for the report (#102).
 - `--api` and `--web --api` now print the same one-line message as `--web`, and exit with status 1, when the port is already taken, instead of printing the "running at" line and then uvicorn's raw bind error. `--host ::1 --api` also prints the address with brackets, like `http://[::1]:8000`. Thanks to @Wareeday (#88).
@@ -83,7 +85,8 @@ The first public release, published on PyPI as `anyface-py` (`pip install anyfac
 - The web form rejects cross-site submissions, limits upload size, and sends strict security headers.
 - A warning is printed when a server listens on a non-local address.
 
-[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Tejo0507/anyface/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Tejo0507/anyface/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Tejo0507/anyface/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Tejo0507/anyface/releases/tag/v0.1.0
