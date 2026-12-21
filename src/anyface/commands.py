@@ -69,7 +69,11 @@ def command_inputs(spec: FunctionSpec, values: dict[str, Any]) -> list[tuple[Par
         if param.kind != "model":
             # A mapping is always written as --name key=value, even when it is required.
             # Only the first required list is positional; later ones are options.
-            positional = param.required and param.kind != "dict" and (param.kind != "list" or param is first_required_list)
+            positional = (
+                param.required
+                and param.kind != "dict"
+                and (param.kind != "list" or param is first_required_list)
+            )
             inputs.append((param, option_name(param), value, positional))
             continue
         if value is None:
