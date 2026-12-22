@@ -93,6 +93,27 @@ pip install "anyface-py[all]"      # everything
 > [!NOTE]
 > The package is called **`anyface-py`** on PyPI, because PyPI treats `anyface` as too close to an unrelated package. Everything else is `anyface`: you write `from anyface import anyface`, and the command is `anyface`.
 
+### Run without installing
+
+You can run anyface without installing it first. With [uv](https://docs.astral.sh/uv/):
+
+```bash
+uvx --from "anyface-py[all]" anyface --help
+```
+
+Or with [pipx](https://pipx.pypa.io/):
+
+```bash
+pipx run --spec "anyface-py[all]" anyface --help
+```
+
+Drop `[all]` if you only need the core package:
+
+```bash
+uvx --from anyface-py anyface --help
+pipx run --spec anyface-py anyface --help
+```
+
 ### Development installation
 
 ```bash
@@ -201,6 +222,19 @@ For Claude Desktop, add the server to `claude_desktop_config.json`, using absolu
     "image-tools": {
       "command": "anyface",
       "args": ["/path/to/tools.py", "--mcp"]
+    }
+  }
+}
+```
+
+With uvx, no install is needed. Claude Desktop config:
+
+```json
+{
+  "mcpServers": {
+    "image-tools": {
+      "command": "uvx",
+      "args": ["--from", "anyface-py[all]", "anyface", "/path/to/tools.py", "--mcp"]
     }
   }
 }
