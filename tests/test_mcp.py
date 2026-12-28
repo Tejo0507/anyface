@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -97,6 +99,78 @@ def test_images_are_sent_as_images():
     result = call(server, "picture", {})
     content = getattr(result, "content", None) or result
     assert content[0].type == "image" and field(content[0], "mime_type", "mimeType") == "image/png"
+
+
+PNG, JPEG = b"\x89PNG\r\n\x1a\npixels", b"\xff\xd8\xffpixels"
+GIF, WEBP = b"GIF89apixels", b"RIFF\x00\x00\x00\x00WEBPpixels"
+
+
+def shown(result) -> list[tuple[str, object]]:
+    blocks = getattr(result, "content", None) or result
+    return [
+        ("text", block.text)
+        if block.type == "text"
+        else (field(block, "mime_type", "mimeType"), base64.b64decode(block.data))
+        for block in blocks
+    ]
+
+
+def test_image_files_are_sent_as_their_path_and_an_image(tmp_path: Path):
+    kinds = {"image/png": PNG, "image/jpeg": JPEG, "image/gif": GIF, "image/webp": WEBP}
+    files = [tmp_path / f"file{number}" for number in range(len(kinds))]
+    for file, content in zip(files, kinds.values(), strict=True):
+        file.write_bytes(content)
+    notes, missing = tmp_path / "notes.txt", tmp_path / "missing.png"
+    notes.write_text("notes", encoding="utf-8")
+
+    def one(number: int) -> Path:
+        return files[number]
+
+    def several() -> list[Path]:
+        return [files[0], notes, missing, tmp_path, files[1]]
+
+    def mixed():
+        return "first", files[2], PNG
+
+    server, _ = tools_of(one, several, mixed)
+    for number, (mime, content) in enumerate(kinds.items()):
+        result = call(server, "one", {"number": number})
+        assert shown(result) == [("text", str(files[number])), (mime, content)]
+        if hasattr(result, "content"):
+            assert field(result, "structured_content", "structuredContent") == {"result": str(files[number])}
+    assert shown(call(server, "several", {})) == [
+        ("text", str(files[0])),
+        ("image/png", PNG),
+        ("text", str(notes)),
+        ("text", str(missing)),
+        ("text", str(tmp_path)),
+        ("text", str(files[1])),
+        ("image/jpeg", JPEG),
+    ]
+    assert shown(call(server, "mixed", {})) == [
+        ("text", "first"),
+        ("text", str(files[2])),
+        ("image/gif", GIF),
+        ("image/png", PNG),
+    ]
+
+
+def test_image_files_over_the_limit_of_an_answer_are_sent_as_their_path(tmp_path: Path):
+    limit = 5 * 1024 * 1024
+    small, rest, large = (tmp_path / name for name in ("small.png", "rest.png", "large.png"))
+    for file, size in ((small, 1024), (rest, limit - 1024), (large, limit + 1)):
+        file.write_bytes(PNG.ljust(size, b"\0"))
+
+    def pictures(names: list[str]) -> list[Path]:
+        return [tmp_path / name for name in names]
+
+    server, _ = tools_of(pictures)
+    for files, sent in (([large], []), ([large, small, rest], [small, rest]), ([rest, small, small], [rest, small])):
+        result = shown(call(server, "pictures", {"names": [file.name for file in files]}))
+        assert [text for kind, text in result if kind == "text"] == (
+            [str(file) for file in files] if sent else [json.dumps([str(file) for file in files])]
+        )
+        assert [content for kind, content in result if kind != "text"] == [file.read_bytes() for file in sent]
 
 
 def test_hints_about_a_tool_are_passed_on_only_when_given():

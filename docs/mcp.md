@@ -11,6 +11,7 @@ python app.py --mcp
 - A generator sends each item as a progress notification, and the full list as the result.
 - A return type hint becomes the tool's output schema, and the result is sent as structured content (`{"result": ...}`) next to its text. A result that doesn't match the hint is a tool error.
 - Returned image `bytes` are sent as images the assistant can look at.
+- A returned `Path` is sent as text. If it names a PNG, JPEG, GIF or WebP file, the image follows the path. This also holds for each `Path` in a returned list. Images travel inside the answer, so the files in one answer may take 5 MiB together. Of a file that doesn't fit, only the path is sent.
 - An exception or a wrong argument becomes a tool error with its message, so the assistant can correct itself.
 - Text that a function prints goes to stderr and can't disturb the connection.
 

@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- MCP sends the image next to the path when a function returns the `Path` of a PNG, JPEG, GIF or WebP file, up to 5 MiB of files in one answer (#124).
+
 ## [1.0.2] - 2026-12-28
 
 These problems came up in live use on Windows, in new programs written for the purpose, and in thousands of randomly generated functions.

@@ -8,6 +8,7 @@ import inspect
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any
 
 from anyface.errors import ConversionError, well_formed
@@ -25,6 +26,7 @@ INSTALL_HINT = 'The MCP server needs extra packages. Install them with: pip inst
 UPGRADE_HINT = 'Upgrade it with: pip install --upgrade "anyface-py[mcp]"'
 NO_SERVER_PATHS = "this server doesn't open files by path; start it with --allow-server-paths to allow that"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+MAX_IMAGE_FILE_BYTES = 5 * 1024 * 1024
 
 
 class Omitted:
@@ -181,19 +183,45 @@ def make_result(spec: FunctionSpec, result: Any, schema: dict[str, Any] | None) 
 
 
 def content_blocks(result: Any) -> list[dict[str, Any]]:
-    items = result if isinstance(result, (list, tuple)) and any(image_type(item) for item in result) else [result]
-    blocks = []
-    for item in items:
-        mime = image_type(item)
-        if mime:
-            blocks.append({"type": "image", "data": base64.b64encode(item).decode("ascii"), "mimeType": mime})
-        else:
+    items = result if isinstance(result, (list, tuple)) else [result]
+    images = image_blocks(items)
+    if not any(images):
+        return [{"type": "text", "text": result_text(result)}]
+    blocks: list[dict[str, Any]] = []
+    for item, image in zip(items, images, strict=True):
+        if image is None or isinstance(item, Path):
             blocks.append({"type": "text", "text": result_text(item)})
+        if image is not None:
+            blocks.append(image)
     return blocks
 
 
-def image_type(value: Any) -> str | None:
-    return IMAGE_TYPES.get(guess_suffix(bytes(value))) if isinstance(value, (bytes, bytearray)) else None
+def image_blocks(items: Iterable[Any]) -> list[dict[str, Any] | None]:
+    blocks = []
+    room = MAX_IMAGE_FILE_BYTES
+    for item in items:
+        content = item
+        if isinstance(item, Path):
+            content = read_image(item, room)
+            room -= len(content or b"")
+        blocks.append(image_block(content))
+    return blocks
+
+
+def image_block(content: Any) -> dict[str, Any] | None:
+    mime = IMAGE_TYPES.get(guess_suffix(bytes(content))) if isinstance(content, (bytes, bytearray)) else None
+    return {"type": "image", "data": base64.b64encode(content).decode("ascii"), "mimeType": mime} if mime else None
+
+
+def read_image(path: Path, limit: int) -> bytes | None:
+    try:
+        if path.is_file() and path.stat().st_size <= limit:
+            with path.open("rb") as file:
+                start = file.read(12)
+                return start + file.read() if guess_suffix(start) in IMAGE_TYPES else None
+    except OSError:
+        pass
+    return None
 
 
 def result_text(result: Any) -> str:
