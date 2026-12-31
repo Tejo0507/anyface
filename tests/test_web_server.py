@@ -252,3 +252,13 @@ def test_error_box_includes_the_copy_button_and_full_message():
     assert "<pre>The request failed: &lt;invalid value&gt;\nPlease try again.</pre>" in html
     assert '<button type="button" class="copy" hidden>Copy</button>' in html
     assert '<span class="copy-status sr-only" role="status"></span>' in html
+
+
+def test_table_cells_preserve_line_breaks():
+    def notes() -> list[dict[str, str]]:
+        return [{"name": "Ana", "address": "Main Street 1\nOslo"}]
+
+    with closing(web_app(notes)) as web:
+        page = web.handle_post("/run/notes", FORM, b"").body.decode()
+        assert "td { white-space: pre-line; }" in page
+        assert "Main Street 1\nOslo" in page
