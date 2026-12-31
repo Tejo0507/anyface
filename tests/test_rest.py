@@ -183,3 +183,28 @@ def test_any_parameter_name_reaches_the_function(name):
     space: dict = {}
     exec(f"def tool({name}: int = 1) -> int:\n    return {name}", space)
     assert client_for(space["tool"]).post("/tool", json={name: 5}).json() == {"result": 5}
+
+
+def test_repeated_json_names_are_refused_with_422_naming_the_field():
+    from anyface import App
+
+    app = App()
+
+    @app
+    def echo(note: dict, text: str = "") -> dict:
+        return {"note": note, "text": text}
+
+    client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
+    headers = {"Content-Type": "application/json"}
+
+    top = client.post("/echo", content=b'{"text": "first", "text": "second"}', headers=headers)
+    assert top.status_code == 422
+    assert "'text'" in top.json()["detail"][0]["msg"]
+
+    nested = client.post("/echo", content=b'{"note": {"a": 1, "a": 2}}', headers=headers)
+    assert nested.status_code == 422
+    assert "'a'" in nested.json()["detail"][0]["msg"]
+
+    normal = client.post("/echo", content=b'{"note": {"a": 1}, "text": "ok"}', headers=headers)
+    assert normal.status_code == 200
+    assert normal.json() == {"result": {"note": {"a": 1}, "text": "ok"}}
