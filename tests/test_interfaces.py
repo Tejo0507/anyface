@@ -1711,3 +1711,27 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+def _resize_app(title: str) -> App:
+    app = App(title=title)
+
+    @app
+    def resize(width: int) -> int:
+        return width
+
+    return app
+
+
+def test_browser_tab_shows_function_and_tool_without_repeating_a_shared_name():
+    multi = _resize_app("Photo tools")
+    with closing(WebApp(list(multi.specs.values()), "Photo tools")) as web:
+        form = web.handle_get("/run/resize").body.decode()
+        assert "<title>Resize - Photo tools</title>" in form
+        assert "<h1>Resize</h1>" in form
+
+    single = _resize_app("Resize")
+    with closing(WebApp(list(single.specs.values()), "Resize")) as web:
+        form = web.handle_get("/").body.decode()
+        assert "<title>Resize</title>" in form
+        assert "<h1>Resize</h1>" in form

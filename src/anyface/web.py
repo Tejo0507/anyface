@@ -421,7 +421,11 @@ class WebApp:
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{examples}{result_html}<script>{PAGE_SCRIPT}</script>"
         )
-        return self.page(title_case(spec.name), body)
+        return self.page(self.tab_title(title_case(spec.name)), body)
+
+    def tab_title(self, name: str) -> str:
+        """Browser-tab title: function and tool, without repeating a shared name."""
+        return self.title if name == self.title else f"{name} - {self.title}"
 
     def page(self, title: str, body: str, head: str = "") -> Response:
         footer = ""
@@ -448,7 +452,7 @@ class WebApp:
             f"<script>{PAGE_SCRIPT}</script>"
         )
         refresh = f'<noscript><meta http-equiv="refresh" content="{REFRESH_SECONDS}"></noscript>'
-        return self.page(name, body, head=refresh)
+        return self.page(self.tab_title(name), body, head=refresh)
 
     def index_page(self) -> Response:
         links = "".join(
