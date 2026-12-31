@@ -103,12 +103,18 @@ async def send_response(send: Send, response: Response, with_body: bool) -> None
 
 
 def serve_web_and_api(
-    web_specs: list[FunctionSpec], api_specs: list[FunctionSpec], title: str, options: ServerOptions
+    web_specs: list[FunctionSpec],
+    api_specs: list[FunctionSpec],
+    title: str,
+    options: ServerOptions,
+    description: str | None = None,
 ) -> None:
     check_port_free(options.host, options.port)
     runner = Runner(options.timeout, options.max_runs)
-    api = api_from(api_specs, title, options, runner)
-    web = app_from(web_specs, title, options, runner, local_url(options.host, options.port) + API_PREFIX)
+    api = api_from(api_specs, title, options, runner, description)
+    web = app_from(
+        web_specs, title, options, runner, local_url(options.host, options.port) + API_PREFIX, description
+    )
     app = create_combined_app(web, api)
     warn_if_public(options.host, "server for the web form and REST API", protected=options.token is not None)
     address = f"http://{display_host(options.host)}:{options.port}"
@@ -125,13 +131,17 @@ def serve_web_and_api(
 
 
 def start_web_and_api(
-    web_specs: list[FunctionSpec], api_specs: list[FunctionSpec], title: str, options: ServerOptions
+    web_specs: list[FunctionSpec],
+    api_specs: list[FunctionSpec],
+    title: str,
+    options: ServerOptions,
+    description: str | None = None,
 ) -> RunningServer:
     runner = Runner(options.timeout, options.max_runs)
-    api = api_from(api_specs, title, options, runner)
+    api = api_from(api_specs, title, options, runner, description)
     sock = bind_socket(options.host, options.port)
     url = local_url(options.host, sock.getsockname()[1])
-    web = app_from(web_specs, title, options, runner, url + API_PREFIX)
+    web = app_from(web_specs, title, options, runner, url + API_PREFIX, description)
     warn_if_public(options.host, "server for the web form and REST API", protected=options.token is not None)
     try:
         app = create_combined_app(web, api)

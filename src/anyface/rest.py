@@ -56,6 +56,7 @@ def create_api(
     max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
     allowed_hosts: Sequence[str] = (),
     allow_server_paths: bool = False,
+    description: str | None = None,
 ) -> Any:
     try:
         from fastapi import Depends, FastAPI
@@ -67,7 +68,7 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title)
+    api: Any = FastAPI(title=title, description=description or None)
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 
@@ -504,9 +505,11 @@ def add_schemas(api: Any, specs: list[FunctionSpec]) -> None:
     api.openapi = openapi
 
 
-def serve_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> None:
+def serve_api(
+    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
+) -> None:
     check_port_free(options.host, options.port)
-    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs))
+    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs), description)
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     root = clean_root_path(options.root_path)
     print(
@@ -518,8 +521,10 @@ def serve_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     run_server(app, options.host, options.port, open_url=page, root_path=root)
 
 
-def start_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> RunningServer:
-    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs))
+def start_api(
+    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
+) -> RunningServer:
+    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs), description)
     sock = bind_socket(options.host, options.port)
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     url = local_url(options.host, sock.getsockname()[1])
@@ -528,7 +533,13 @@ def start_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     return running
 
 
-def api_from(specs: list[FunctionSpec], title: str, options: ServerOptions, runner: Runner) -> Any:
+def api_from(
+    specs: list[FunctionSpec],
+    title: str,
+    options: ServerOptions,
+    runner: Runner,
+    description: str | None = None,
+) -> Any:
     return create_api(
         specs,
         title,
@@ -539,6 +550,7 @@ def api_from(specs: list[FunctionSpec], title: str, options: ServerOptions, runn
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        description=description,
     )
 
 

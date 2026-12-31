@@ -20,8 +20,9 @@ NOTHING_REGISTERED = "No functions registered. Decorate at least one function wi
 
 
 class App:
-    def __init__(self, title: str | None = None) -> None:
+    def __init__(self, title: str | None = None, description: str | None = None) -> None:
         self.title = title
+        self.description = description
         self.specs: dict[str, FunctionSpec] = {}
 
     @overload
@@ -94,22 +95,28 @@ class App:
         if parsed.reload and reload_in_child(parsed, argv, restart, script):
             return None
         command = list(command) if command else (["python", sys.argv[0]] if sys.argv[0] else [])
-        self.serve_until_stopped(parsed, title, server_options(parsed, command))
+        self.serve_until_stopped(parsed, title, server_options(parsed, command), self.description)
         return None
 
-    def serve_until_stopped(self, parsed: argparse.Namespace, title: str, options: ServerOptions) -> None:
+    def serve_until_stopped(
+        self,
+        parsed: argparse.Namespace,
+        title: str,
+        options: ServerOptions,
+        description: str | None = None,
+    ) -> None:
         if parsed.web and parsed.api:
             from anyface.combined import serve_web_and_api
 
-            serve_web_and_api(self.specs_for("web"), self.specs_for("api"), title, options)
+            serve_web_and_api(self.specs_for("web"), self.specs_for("api"), title, options, description)
         elif parsed.web:
             from anyface.web import serve_web
 
-            serve_web(self.specs_for("web"), title, options)
+            serve_web(self.specs_for("web"), title, options, description)
         elif parsed.api:
             from anyface.rest import serve_api
 
-            serve_api(self.specs_for("api"), title, options)
+            serve_api(self.specs_for("api"), title, options, description)
         elif parsed.http:
             from anyface.mcp_server import serve_mcp_http
 
@@ -161,14 +168,16 @@ class App:
         if web and api:
             from anyface.combined import start_web_and_api
 
-            return start_web_and_api(self.specs_for("web"), self.specs_for("api"), title, options)
+            return start_web_and_api(
+                self.specs_for("web"), self.specs_for("api"), title, options, self.description
+            )
         if web:
             from anyface.web import start_web
 
-            return start_web(self.specs_for("web"), title, options)
+            return start_web(self.specs_for("web"), title, options, self.description)
         from anyface.rest import start_api
 
-        return start_api(self.specs_for("api"), title, options)
+        return start_api(self.specs_for("api"), title, options, self.description)
 
 
 def program_name() -> str:

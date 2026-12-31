@@ -197,9 +197,11 @@ class WebApp:
         max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
         allowed_hosts: Sequence[str] = (),
         allow_server_paths: bool = False,
+        description: str | None = None,
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
+        self.description = description
         self.root = clean_root_path(root_path)
         self.command = list(command) if command else None
         self.api_url = api_url
@@ -455,7 +457,11 @@ class WebApp:
             f"{escape(title_case(spec.name))}<span>{escape(spec.summary)}</span></a>"
             for spec in self.specs.values()
         )
-        body = f'<h1>{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+        intro = f'<p class="description">{escape(self.description)}</p>' if self.description else ""
+        body = (
+            f'<h1>{escape(self.title)}</h1>{intro}'
+            f'<nav class="card functions" aria-label="Functions">{links}</nav>'
+        )
         return self.page(self.title, body)
 
     def download(self, token: str) -> Response:
@@ -619,7 +625,12 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
 
 
 def app_from(
-    specs: list[FunctionSpec], title: str, options: ServerOptions, runner: Runner, api_url: str | None = None
+    specs: list[FunctionSpec],
+    title: str,
+    options: ServerOptions,
+    runner: Runner,
+    api_url: str | None = None,
+    description: str | None = None,
 ) -> WebApp:
     return WebApp(
         specs,
@@ -634,11 +645,14 @@ def app_from(
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        description=description,
     )
 
 
-def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> None:
-    app = app_from(specs, title, options, Runner(options.timeout, options.max_runs))
+def serve_web(
+    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
+) -> None:
+    app = app_from(specs, title, options, Runner(options.timeout, options.max_runs), description=description)
     try:
         server = FormServer((options.host, options.port), make_handler(app))
     except OSError as error:
@@ -665,8 +679,10 @@ def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
         app.close()
 
 
-def start_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> RunningServer:
-    app = app_from(specs, title, options, Runner(options.timeout, options.max_runs))
+def start_web(
+    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
+) -> RunningServer:
+    app = app_from(specs, title, options, Runner(options.timeout, options.max_runs), description=description)
     try:
         server = FormServer((options.host, options.port), make_handler(app))
     except OSError as error:
