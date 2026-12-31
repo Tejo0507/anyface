@@ -259,7 +259,7 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
 
 
 def textarea_body(text: str) -> str:
-    return ("\n" if text.startswith("\n") else "") + escape(text)
+    return ("\n" if text.startswith(("\n", "\r")) else "") + escape(text)
 
 
 def render_control(param: Param, text: str, extra: str = "") -> str:
