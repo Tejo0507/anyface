@@ -366,3 +366,17 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_float_overflow_raises_too_large():
+    import math
+    import pytest
+    from anyface.convert import to_float
+
+    assert to_float("3.14") == 3.14
+    assert math.isinf(to_float("inf"))
+    assert math.isinf(to_float("-inf"))
+    with pytest.raises(ValueError, match="too large"):
+        to_float("1e400")
+    with pytest.raises(ValueError, match="too large"):
+        to_float("-1e400")

@@ -4,6 +4,7 @@ import base64
 import binascii
 import enum
 import json
+import math
 import re
 import sys
 from collections.abc import Callable, Sequence
@@ -60,9 +61,15 @@ def to_int(value: Any) -> int:
 def to_float(value: Any) -> float:
     if isinstance(value, (int, float, str)) and not isinstance(value, bool):
         try:
-            return float(value)
-        except (ValueError, OverflowError):
+            result = float(value)
+        except OverflowError:
+            raise ValueError(f"{quoted(value)} is too large for a float") from None
+        except ValueError:
             pass
+        else:
+            if math.isinf(result) and isinstance(value, str) and value.strip().lstrip("+-").lower() not in ("inf", "infinity"):
+                raise ValueError(f"{quoted(value)} is too large for a float")
+            return result
     raise ValueError(f"{quoted(value)} is not a number")
 
 
