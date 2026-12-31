@@ -44,13 +44,15 @@ jobs:
             python-version: "3.13"
           - os: macos-latest
             python-version: "3.13"
+          - os: ubuntu-24.04-arm
+            python-version: "3.13"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
-      - if: matrix.os == 'ubuntu-latest'
+      - if: startsWith(matrix.os, 'ubuntu')
         run: sudo apt-get install -y zsh fish
       - run: pip install -e ".[dev]"
       - if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
