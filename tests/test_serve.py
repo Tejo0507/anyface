@@ -95,6 +95,7 @@ def test_a_refused_upload_is_answered_even_while_it_is_still_being_sent():
         request = urllib.request.Request(server.url + "/run/shout", data=b"x" * 8_000_000, headers=headers)
         with pytest.raises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request, timeout=10)
+        error.value.close()
         return error.value.code
 
     with make_app().serve(web=True, port=0, max_upload_mb=1) as server:
