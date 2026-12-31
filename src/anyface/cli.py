@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
+import os
 import re
 import sys
 from collections.abc import Iterator, Sequence
@@ -166,7 +168,10 @@ def stream_to_stdout(spec: FunctionSpec, values: dict[str, Any]) -> list[Any]:
             for item in stream:
                 write_line(to_line(item))
                 items.append(item)
-    except BrokenPipeError:
+    except OSError as error:
+        if is_broken_pipe(error):
+            exit_on_broken_pipe()
+        print(f"anyface: error: {type(error).__name__}: {error}", file=sys.stderr)
         raise SystemExit(1) from None
     except Exception as error:
         print(f"anyface: error: {type(error).__name__}: {error}", file=sys.stderr)
@@ -174,11 +179,30 @@ def stream_to_stdout(spec: FunctionSpec, values: dict[str, Any]) -> list[Any]:
     return items
 
 
+def is_broken_pipe(error: OSError) -> bool:
+    # Windows reports a closed pipe as EINVAL instead of EPIPE.
+    return isinstance(error, BrokenPipeError) or (sys.platform == "win32" and error.errno == errno.EINVAL)
+
+
+def exit_on_broken_pipe() -> None:
+    # The reader went away, as in `tool.py | head -1`: stop quietly. Pointing
+    # stdout at devnull keeps Python from printing a second error when it
+    # closes sys.stdout at shutdown.
+    with contextlib.suppress(OSError, ValueError):
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    raise SystemExit(1) from None
+
+
 def write_line(text: str) -> None:
     try:
         print(text, flush=True)
     except UnicodeEncodeError:
         write_raw(text.encode("utf-8", errors="replace") + b"\n")
+    except OSError as error:
+        if is_broken_pipe(error):
+            exit_on_broken_pipe()
+        raise
 
 
 def write_bytes(data: bytes) -> None:
@@ -198,9 +222,14 @@ def write_bytes(data: bytes) -> None:
 
 
 def write_raw(data: bytes) -> None:
-    sys.stdout.flush()
-    sys.stdout.buffer.write(data)
-    sys.stdout.buffer.flush()
+    try:
+        sys.stdout.flush()
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+    except OSError as error:
+        if is_broken_pipe(error):
+            exit_on_broken_pipe()
+        raise
 
 
 @contextlib.contextmanager
