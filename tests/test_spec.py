@@ -366,3 +366,22 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_choice_case_insensitive_enum_literal_and_ambiguous():
+    import enum
+    from typing import Literal
+    import pytest
+    from anyface.convert import pick_choice
+
+    class Mood(enum.Enum):
+        HAPPY_DAY = "happy"
+        SAD = "sad"
+
+    assert pick_choice("Sad", list(Mood)) is Mood.SAD
+    assert pick_choice("happy_day", list(Mood)) is Mood.HAPPY_DAY
+    assert pick_choice("Fast", ("fast", "slow")) == "fast"
+    assert pick_choice("a", ("a", "A")) == "a"
+    assert pick_choice("A", ("a", "A")) == "A"
+    with pytest.raises(ValueError, match="is not one of"):
+        pick_choice("Ab", ("ab", "AB"))
