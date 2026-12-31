@@ -101,3 +101,17 @@ jobs:
       - run: twine check --strict dist/*
       - run: python -m venv clean && clean/bin/pip install dist/*.whl
       - run: clean/bin/anyface examples/unit_converter.py 1 --source kilometre --target metre
+      - name: Check the web form from the installed package
+        run: |
+          set -e
+          clean/bin/anyface examples/unit_converter.py --web &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:8000/health | grep -q '"status": "ok"'
+          curl -fsS http://127.0.0.1:8000/ | grep -q '<form'
