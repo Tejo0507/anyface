@@ -17,6 +17,7 @@ AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
+JSON_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b')
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
@@ -178,6 +179,35 @@ def without_closing_punctuation(address: str) -> str:
     return address[:end]
 
 
+def colored_json(text: str) -> str:
+    """Wrap JSON tokens in theme-coloured spans, keeping every character escaped."""
+    parts: list[str] = []
+    position = 0
+    for match in JSON_TOKEN.finditer(text):
+        parts.append(escape(text[position : match.start()]))
+        matched = match[0]
+        if matched.startswith('"'):
+            kind = "key" if text[match.end() :].lstrip().startswith(":") else "string"
+        elif matched in ("true", "false"):
+            kind = "bool"
+        elif matched == "null":
+            kind = "null"
+        else:
+            kind = "number"
+        parts.append(f'<span class="json-{kind}">{linked_text(matched)}</span>')
+        position = match.end()
+    parts.append(escape(text[position:]))
+    return "".join(parts)
+
+
+def is_json_result(value: Any) -> bool:
+    """True when to_text() renders value as a JSON object or array."""
+    value = buffer_contents(value)
+    if value is None or type(value) is str or isinstance(value, float):
+        return False
+    return isinstance(to_jsonable(value), (dict, list))
+
+
 def output_block(text: str, visible: str = "") -> str:
     pre = f"<pre hidden>{escape(text)}</pre>" if visible else f"<pre>{linked_text(text)}</pre>"
     return (
@@ -191,6 +221,8 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
+    if is_json_result(value):
+        return output_block(text, colored_json(text))
     return output_block(text)
 
 
