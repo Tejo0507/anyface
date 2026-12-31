@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
@@ -110,6 +111,42 @@ def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+_URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_TRAILING_PUNCT = ".,;:!?"
+_CLOSING = {")": "(", "]": "[", "}": "{"}
+
+
+def _split_trailing_punctuation(url: str) -> tuple[str, str]:
+    trailing = ""
+    while url and url[-1] in _TRAILING_PUNCT:
+        trailing = url[-1] + trailing
+        url = url[:-1]
+    while url and url[-1] in _CLOSING:
+        close = url[-1]
+        if url.count(close) > url.count(_CLOSING[close]):
+            trailing = close + trailing
+            url = url[:-1]
+        else:
+            break
+    return url, trailing
+
+
+def linkify(text: str) -> str:
+    """Escape *text* and turn http(s) addresses into links opening in a new tab."""
+    out: list[str] = []
+    last = 0
+    for match in _URL_RE.finditer(text):
+        url, _trailing = _split_trailing_punctuation(match.group())
+        out.append(escape(text[last : match.start()]))
+        safe = escape(url)
+        out.append(
+            f'<a href="{safe}" target="_blank" rel="noopener noreferrer">{safe}</a>'
+        )
+        last = match.start() + len(url)
+    out.append(escape(text[last:]))
+    return "".join(out)
+
+
 def table_cell(value: Any) -> str:
     plain = to_jsonable(value)
     if plain is None:
@@ -117,13 +154,14 @@ def table_cell(value: Any) -> str:
     if is_number(plain):
         return f'<td class="number">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
-    return f"<td>{escape(text)}</td>"
+    return f"<td>{linkify(text)}</td>"
 
 
-def output_block(text: str, visible: str = "") -> str:
+def output_block(text: str, visible: str = "", *, link_urls: bool = False) -> str:
     hidden = " hidden" if visible else ""
+    body = linkify(text) if link_urls else escape(text)
     return (
-        f'<div class="output">{visible}<pre{hidden}>{escape(text)}</pre>'
+        f'<div class="output">{visible}<pre{hidden}>{body}</pre>'
         '<button type="button" class="copy" hidden>Copy</button>'
         '<span class="copy-status sr-only" role="status"></span></div>'
     )
@@ -133,7 +171,7 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return output_block(text)
+    return output_block(text, link_urls=True)
 
 
 def error_box(message: str) -> str:
