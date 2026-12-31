@@ -105,7 +105,7 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
             f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
             f"{left_out} more are in the CSV and the JSON.</p>"
         )
-    table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    table = f'<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrollable"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
     return output_block(table_delimited(shown, "\t"), table)
 
 
