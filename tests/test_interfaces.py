@@ -119,6 +119,18 @@ def test_cli_help_shows_a_percent_sign_once_with_several_functions(capsys):
     assert "%%" not in help_text
 
 
+def test_cli_help_keeps_a_literal_prog_placeholder(capsys):
+    app = App()
+
+    @app
+    def explain() -> None:
+        "Write %(prog)s for the name, 100% of the time."
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tool")
+    assert "Write %(prog)s for the name, 100% of the time." in capsys.readouterr().out
+
+
 def test_web_form_displays_docstring_examples_and_omits_empty_section():
     app = App()
 

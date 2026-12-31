@@ -284,9 +284,6 @@ def escape_help(text: str) -> str:
 
 
 def escape_description(text: str) -> str:
-    # argparse only expands % in the help of an option or a command, not in a
-    # description or epilog, where %% would stay doubled. It does substitute
-    # %(prog) there, so escape only when that would otherwise be replaced.
     return escape_help(text) if "%(prog)" in text else text
 
 
