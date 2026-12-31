@@ -4,6 +4,7 @@ import textwrap
 
 import pytest
 
+from anyface import App
 from anyface.cli import is_broken_pipe, write_line
 
 TOOL = textwrap.dedent(
@@ -41,7 +42,7 @@ def test_closing_the_pipe_early_stops_quietly(tmp_path, command):
     )
     assert process.stdout is not None and process.stderr is not None
     assert process.stdout.readline() == "0\n"
-    process.stdout.close()  # like `| head -1`: the reader goes away
+    process.stdout.close()
     assert process.wait(timeout=30) == 1
     assert process.stderr.read() == ""
 
@@ -65,3 +66,18 @@ def test_other_write_errors_are_still_shown(monkeypatch):
     monkeypatch.setattr(sys, "stdout", Failing())
     with pytest.raises(OSError, match="No space left"):
         write_line("hello")
+
+
+@pytest.mark.parametrize("error", [OSError(22, "Invalid argument"), BrokenPipeError(32, "Broken pipe")])
+def test_an_error_of_the_function_itself_is_still_shown(capsys, error):
+    app = App()
+
+    @app
+    def rows():
+        yield 1
+        raise error
+
+    with pytest.raises(SystemExit):
+        app.run([], prog="tool")
+    shown = capsys.readouterr()
+    assert shown.out == "1\n" and str(error) in shown.err
