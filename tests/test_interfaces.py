@@ -1561,3 +1561,49 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+def test_web_responses_ask_search_engines_not_to_index():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+    from anyface.web import SECURITY_HEADERS
+
+    assert ("X-Robots-Tag", "noindex") in SECURITY_HEADERS
+
+    app = App(title="Tools")
+
+    @app
+    def hello() -> str:
+        return "hi"
+
+    @app
+    def report() -> io.BytesIO:
+        buffer = io.BytesIO(b"report")
+        buffer.seek(0)
+        return buffer
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools", token=TOKEN)) as web:
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools", token=TOKEN)),
+            base_url="http://localhost",
+            follow_redirects=False,
+        )
+        bearer = {"Authorization": f"Bearer {TOKEN}"}
+        answers = [
+            client.get("/"),
+            client.get("/health"),
+            client.get("/login"),
+            client.get("/run/hello", headers=bearer),
+            client.post("/run/hello", data={}, headers=bearer),
+        ]
+        result = client.post("/run/report", data={}, headers=bearer)
+        answers.append(result)
+        link = re.search(r'href="(/download/[^"]+)"', result.text)
+        assert link
+        answers.append(client.get(link[1], headers=bearer))
+        for response in answers:
+            assert response.headers.get("x-robots-tag") == "noindex"
