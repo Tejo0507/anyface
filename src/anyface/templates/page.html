@@ -134,7 +134,7 @@ $head
   th, td { padding: 6px 10px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
   th { position: sticky; top: 0; background: var(--bg); font-weight: 600; white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th.number, td.number { text-align: end; font-variant-numeric: tabular-nums; }
+  th.number, td.number { text-align: right; font-variant-numeric: tabular-nums; }
   .table-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
   .result details { margin-top: 12px; }
   .result summary { color: var(--muted); font-size: 13px; cursor: pointer; margin-bottom: 8px; }
@@ -182,11 +182,9 @@ $head
     pre { overflow: visible; white-space: pre-wrap; }
     .result img, .result video { max-width: 100%; break-inside: avoid; }
   }
-
-/* User-supplied text follows its own direction, per element/line. */
-h1, h2, .description, .help, .field-error, .status, .table-note, legend, label, th, td, li, input, textarea, select { unicode-bidi: plaintext; text-align: start; }
-.output pre, .items pre { unicode-bidi: plaintext; text-align: start; }
-.examples pre, .commands pre { direction: ltr; unicode-bidi: isolate; text-align: start; }
+  h1, h2, .description, .help, .field-error, .status, .table-note, legend, label, th, td, li, input, textarea, select,
+  .output pre, .items pre { unicode-bidi: plaintext; }
+  .examples pre, .commands pre { direction: ltr; unicode-bidi: isolate; }
 </style>
 </head>
 <body>

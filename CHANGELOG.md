@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
 - Result tables in the web form say how many rows they have.
 - Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
 - The web form shows upload progress for files totaling at least 1 MiB and keeps the form if the upload fails.
@@ -31,6 +32,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
+- When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
 - Reloading a quick web result shows the saved result without running the function again.
 - After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
