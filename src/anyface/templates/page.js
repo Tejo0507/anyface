@@ -48,7 +48,7 @@
   function upload(form, button) {
     var request = new XMLHttpRequest();
     var status = form.querySelector(".upload-status");
-    status.textContent = "Uploading…";
+    status.textContent = "Uploading...";
     request.open("POST", form.action);
     request.upload.onprogress = function (event) {
       if (event.lengthComputable && event.total) {
@@ -56,7 +56,7 @@
       }
     };
     request.upload.onload = function () {
-      status.textContent = "Upload complete. Running…";
+      status.textContent = "Upload complete. Running...";
     };
     function failed() {
       resetButton(button);
