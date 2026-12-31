@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from anyface import __version__ as ANYFACE_VERSION
 from anyface.convert import read_json
 from anyface.errors import ConversionError, Key
 from anyface.execution import Run, Runner, TooManyRuns, public_error
@@ -67,7 +68,7 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title)
+    api: Any = FastAPI(title=title, version=f"anyface {ANYFACE_VERSION}")
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 

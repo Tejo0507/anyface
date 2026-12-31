@@ -2,6 +2,7 @@ import json
 import sys
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -183,3 +184,27 @@ def test_any_parameter_name_reaches_the_function(name):
     space: dict = {}
     exec(f"def tool({name}: int = 1) -> int:\n    return {name}", space)
     assert client_for(space["tool"]).post("/tool", json={name: 5}).json() == {"result": 5}
+
+
+def test_openapi_and_docs_report_the_anyface_version_not_fastapi_default():
+    from anyface import __version__
+
+    api = create_api(list(App().specs.values()), "Tool")
+    client = TestClient(api, base_url="http://localhost")
+    document = client.get("/openapi.json").json()
+    assert document["info"]["version"] == f"anyface {__version__}"
+    assert document["info"]["version"] != "0.1.0"
+    docs = client.get("/docs").text
+    assert "0.1.0" not in docs and "'/openapi.json'" in docs
+
+
+def test_combined_web_and_api_reports_the_anyface_version():
+    from anyface import __version__
+    from anyface.combined import create_combined_app
+    from anyface.web import WebApp
+
+    specs = list(App().specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        client = TestClient(create_combined_app(web, create_api(specs, "Tools")), base_url="http://localhost")
+        assert client.get("/api/openapi.json").json()["info"]["version"] == f"anyface {__version__}"
+        assert "0.1.0" not in client.get("/api/docs").text
