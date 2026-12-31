@@ -1711,3 +1711,38 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+def test_web_table_copy_offers_a_markdown_button():
+    app = App()
+
+    @app
+    def report() -> list[dict]:
+        return [
+            {"name": "a | b\nc", "count": 2},
+            {"name": "<b>safe</b>\r\nd", "count": None},
+        ]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<b>safe</b>" not in page
+        tsv = re.search(r'<pre hidden>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S)
+        assert tsv
+        md = re.search(
+            r'<pre hidden data-copy="markdown">(.*?)</pre>'
+            r'<button type="button" class="copy" data-copy="markdown" data-label="Copy as Markdown" hidden>'
+            r"Copy as Markdown</button>",
+            page,
+            re.S,
+        )
+        assert md
+        text = unescape(md[1])
+        assert text == (
+            "| name | count |\n"
+            "| --- | --- |\n"
+            r"| a \| b<br>c | 2 |"
+            "\n"
+            r"| &lt;b&gt;safe&lt;/b&gt;<br>d |  |"
+        )
+        rows = list(csv.reader(io.StringIO(unescape(tsv[1]), newline=""), delimiter="\t"))
+        assert rows == [["name", "count"], ["a | b\nc", "2"], ["<b>safe</b>\r\nd", ""]]

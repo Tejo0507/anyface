@@ -125,6 +125,30 @@ def table_csv(rows: list[dict[Any, Any]]) -> bytes:
     return table_delimited(rows, ",").encode("utf-8-sig")
 
 
+def markdown_cell(value: Any) -> str:
+    """One Markdown table cell: no raw HTML, literal pipes, and no real line breaks."""
+    plain = to_jsonable(value)
+    if plain is None:
+        return ""
+    text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
+    return (
+        escape(text, quote=False)
+        .replace("|", "\\|")
+        .replace("\r\n", "<br>")
+        .replace("\r", "<br>")
+        .replace("\n", "<br>")
+    )
+
+
+def table_markdown(rows: list[dict[Any, Any]]) -> str:
+    """A GitHub-flavored Markdown table from the same displayed rows as the TSV copy."""
+    keys = list(rows[0])
+    head = "| " + " | ".join(markdown_cell(key_text(key)) for key in keys) + " |"
+    rule = "| " + " | ".join("---" for _ in keys) + " |"
+    body = ["| " + " | ".join(markdown_cell(row[key]) for key in keys) + " |" for row in rows]
+    return "\n".join([head, rule, *body])
+
+
 def table_block(rows: list[dict[Any, Any]]) -> str:
     keys = list(rows[0])
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
@@ -142,7 +166,7 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
         unit = "row" if len(rows) == 1 else "rows"
         note = f'<p class="table-note">{len(rows)} {unit}.</p>'
     table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
-    return output_block(table_delimited(shown, "\t"), table)
+    return output_block(table_delimited(shown, "\t"), table, table_markdown(shown))
 
 
 def is_number(value: Any) -> bool:
@@ -186,12 +210,20 @@ def without_closing_punctuation(address: str) -> str:
     return address[:end]
 
 
-def output_block(text: str, visible: str = "") -> str:
+def output_block(text: str, visible: str = "", markdown: str | None = None) -> str:
     lead = "\n" if text.startswith(("\n", "\r")) else ""
     pre = f"<pre hidden>{lead}{escape(text)}</pre>" if visible else f"<pre>{lead}{linked_text(text)}</pre>"
+    extra = (
+        f'<pre hidden data-copy="markdown">{escape(markdown)}</pre>'
+        '<button type="button" class="copy" data-copy="markdown" data-label="Copy as Markdown" hidden>'
+        "Copy as Markdown</button>"
+        if markdown is not None
+        else ""
+    )
     return (
         f'<div class="output">{visible}{pre}'
         '<button type="button" class="copy" hidden>Copy</button>'
+        f"{extra}"
         '<span class="copy-status sr-only" role="status"></span></div>'
     )
 
