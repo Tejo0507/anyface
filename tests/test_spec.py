@@ -369,19 +369,18 @@ def test_lists_of_choices_and_dates():
 
 
 def test_help_combines_limit_and_default_in_one_brackets():
-    from typing import Annotated
     from anyface.cli import describe
-    from anyface.limits import Range
-    from anyface.params import build_param
+    from anyface.limits import Limits
+    from anyface.params import Param
 
-    both = build_param("n", Annotated[float, Range(0.1, 0.5)], default=0.2)
+    both = Param("n", "float", float, default=0.2, limits=Limits(ge=0.1, le=0.5))
     assert describe(both) == "(0.1 to 0.5, default: 0.2)"
 
-    only_limit = build_param("n", Annotated[float, Range(0.1, 0.5)])
+    only_limit = Param("n", "float", float, limits=Limits(ge=0.1, le=0.5))
     assert describe(only_limit) == "(0.1 to 0.5)"
 
-    only_default = build_param("n", float, default=0.2)
+    only_default = Param("n", "float", float, default=0.2)
     assert describe(only_default) == "(default: 0.2)"
 
-    neither = build_param("n", float)
+    neither = Param("n", "float", float)
     assert describe(neither) is None
