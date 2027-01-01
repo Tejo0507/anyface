@@ -2462,3 +2462,33 @@ def test_web_form_marks_user_text_with_automatic_direction():
 )
 def test_title_case_splits_camel_case_names_into_words(name, label):
     assert title_case(name) == label
+
+@pytest.mark.parametrize("color", ["#abc", "#2f6f4e", "#2f6f4e80"])
+def test_hex_color_results_show_a_preview(color: str):
+    shown = text_block(color)
+    assert f"background-color:{color}" in shown
+    assert f"<pre hidden>{color}</pre>" in shown
+
+    table = table_block([{"color": color}])
+    assert f"background-color:{color}" in table
+    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    assert color in copied and "<span" not in copied
+
+
+def test_hex_color_copy_and_csv_keep_the_plain_code():
+    color = "#2f6f4e"
+    rows = [{"color": color}]
+    table = table_block(rows)
+    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    assert copied == f"color\n{color}\n"
+    exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
+    assert exported == [["color"], [color]]
+
+
+@pytest.mark.parametrize("value", ["#12", "#fff;x", "#ggg", "prefix #fff"])
+def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
+    assert "<span" not in text_block(value)
+    table = table_block([{"color": value}])
+    assert "<span" not in table
+    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    assert value in copied
