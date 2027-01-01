@@ -26,6 +26,31 @@ ISO_DURATION = re.compile(
     r"^P(?:(?P<w>\d+(?:\.\d+)?)W)?(?:(?P<d>\d+(?:\.\d+)?)D)?"
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
+WORD_DURATION = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])"
+    r"\s*(?:,\s*)?)+$",
+    re.IGNORECASE | re.ASCII,
+)
+DURATION_UNITS = {
+    "d": "days",
+    "day": "days",
+    "days": "days",
+    "h": "hours",
+    "hr": "hours",
+    "hrs": "hours",
+    "hour": "hours",
+    "hours": "hours",
+    "m": "minutes",
+    "min": "minutes",
+    "mins": "minutes",
+    "minute": "minutes",
+    "minutes": "minutes",
+    "s": "seconds",
+    "sec": "seconds",
+    "secs": "seconds",
+    "second": "seconds",
+    "seconds": "seconds",
+}
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
 EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
 MAX_EXPONENT = 1000
@@ -135,7 +160,7 @@ def to_timedelta(value: Any) -> timedelta:
         return value
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise TypeError(f"expected a duration, got {quoted(value)}")
-    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00 or 90 (seconds)"
+    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00, 90 (seconds) or 1h 30m"
     try:
         if isinstance(value, (int, float)):
             return timedelta(seconds=value)
@@ -152,6 +177,11 @@ def to_timedelta(value: Any) -> timedelta:
                 minutes=parts.get("m", 0),
                 seconds=parts.get("s", 0),
             )
+        elif WORD_DURATION.match(body):
+            totals = dict.fromkeys(DURATION_UNITS.values(), 0.0)
+            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", body.lower()):
+                totals[DURATION_UNITS[unit]] += float(amount)
+            duration = timedelta(**totals)
         else:
             duration = timedelta(seconds=float(body))
         return -duration if negative else duration
@@ -294,6 +324,27 @@ def read_file_bytes(text: str) -> bytes:
         raise ValueError(f"can't read {quoted(text)} ({error.strerror or error})") from None
 
 
+def to_range(value: Any) -> range:
+    if isinstance(value, range):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected a range such as 1:10, got {quoted(value)}")
+    try:
+        parts = [int(part) for part in value.split(":")]
+    except ValueError:
+        parts = []
+    if len(parts) not in (2, 3):
+        raise ValueError(f"{quoted(value)} is not a range such as 1:10 or 1:10:2")
+    if len(parts) == 3 and parts[2] == 0:
+        raise ValueError("the step of a range can't be 0")
+    return range(*parts)
+
+
+def range_text(value: range) -> str:
+    text = f"{value.start}:{value.stop}"
+    return text if value.step == 1 else f"{text}:{value.step}"
+
+
 CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "str": to_str,
     "int": to_int,
@@ -315,6 +366,7 @@ CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "ipv6": ip_converter("IPv6Address", "an IPv6 address such as 2001:db8::1"),
     "ipv4network": ip_converter("IPv4Network", "an IPv4 network such as 192.0.2.0/24"),
     "ipv6network": ip_converter("IPv6Network", "an IPv6 network such as 2001:db8::/32"),
+    "range": to_range,
 }
 
 

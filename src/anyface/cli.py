@@ -9,9 +9,9 @@ import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
 
-from anyface.convert import choice_label, closest_name, duration_text
+from anyface.convert import choice_label, closest_name, duration_text, range_text
 from anyface.errors import ConversionError, Key
-from anyface.output import buffer_contents, to_json, to_line, to_text
+from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
 from anyface.progress import Progress, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
@@ -23,6 +23,7 @@ TEXT_FORMATS = {
     "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +HH:MM]",
     "time": "HH:MM[:SS]",
     "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "range": "START:END[:STEP], END not included",
     "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
@@ -128,8 +129,11 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
         return result
     try:
         text = to_text(result)
+        hint = unreadable_hint(result)
     except ValueError as error:
         raise SystemExit(f"anyface: {error}") from None
+    if hint:
+        print(f"anyface: {hint}", file=sys.stderr)
     if text is not None:
         write_line(text)
     return result
@@ -477,6 +481,8 @@ def item_text(item: Any) -> str:
         return str(item.isoformat())
     if hasattr(item, "total_seconds"):
         return duration_text(item)
+    if isinstance(item, range):
+        return range_text(item)
     if isinstance(item, (str, int, float)) or not isinstance(item, (dict, *CONTAINERS)):
         return choice_label(item)
     return to_json(item)

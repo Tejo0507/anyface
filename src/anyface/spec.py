@@ -65,6 +65,14 @@ class FunctionSpec:
     examples: str = ""
 
     @property
+    def description_with_examples(self) -> str:
+        if not self.examples:
+            return self.description
+        fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", self.examples))])
+        block = f"Examples:\n\n{fence}text\n{self.examples}\n{fence}"
+        return f"{self.description}\n\n{block}" if self.description else block
+
+    @property
     def cli_name(self) -> str:
         return self.name.replace("_", "-")
 
@@ -157,6 +165,7 @@ def build_spec(
         params.append(build_param(parameter.name, annotation, parameter.default, help_text))
 
     check_flags_are_unique(name, params)
+    check_limits_can_be_met(name, params)
     warn_default_outside_limits(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
@@ -288,6 +297,14 @@ def warn_default_outside_limits(function: str, params: list[Param]) -> None:
                 "so the web form refuses it unless it is changed.",
                 stacklevel=2,
             )
+
+
+def check_limits_can_be_met(function: str, params: list[Param]) -> None:
+    for param in params:
+        for part in (param, param.item):
+            clash = part and part.limits and part.limits.contradiction()
+            if clash:
+                raise ValueError(f"{function}(): no value can meet the limits of '{param.name}': {clash}.")
 
 
 def check_flags_are_unique(function: str, params: list[Param]) -> None:

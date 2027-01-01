@@ -387,7 +387,11 @@ def test_a_default_outside_its_limits_warns_once_and_still_registers():
 def test_defaults_inside_limits_or_none_do_not_warn(recwarn):
     from anyface import Limits
 
-    def fine(a: Annotated[int, Limits(ge=5)] = 5, b: Annotated[int, Limits(ge=5)] | None = None, c: Annotated[int, Limits(ge=5)] = 9):
+    def fine(
+        a: Annotated[int, Limits(ge=5)] = 5,
+        b: Annotated[int, Limits(ge=5)] | None = None,
+        c: Annotated[int, Limits(ge=5)] = 9,
+    ):
         pass
 
     build_spec(fine)
