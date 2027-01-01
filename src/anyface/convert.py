@@ -28,8 +28,8 @@ ISO_DURATION = re.compile(
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
 WORD_DURATION = re.compile(
-    r"^(?:\d+(?:\.\d+)?\s*(?:weeks?|wks?|days?|hours?|hrs?|minutes?|mins?|milliseconds?|msecs?|ms|seconds?|secs?|[wdhms])"
-    r"\s*(?:,\s*)?)+$",
+    r"^(?:\d+(?:\.\d+)?\s*(?:weeks?|wks?|days?|hours?|hrs?|minutes?|mins?"
+    r"|milliseconds?|msecs?|ms|seconds?|secs?|[wdhms])\s*(?:,\s*)?)+$",
     re.IGNORECASE | re.ASCII,
 )
 DURATION_UNITS = {
