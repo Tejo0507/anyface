@@ -538,6 +538,17 @@ def test_a_result_without_readable_text_gets_a_hint_naming_its_class(capsys):
         assert "no readable text" not in text_block(readable)
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(float("inf"), "inf"), (float("-inf"), "-inf"), (float("nan"), "nan"), (None, "")],
+)
+def test_web_table_distinguishes_nonfinite_floats_from_none(value, expected):
+    rows = [{"value": value}]
+    table = table_block(rows)
+    assert re.findall(r"<td\b[^>]*>(.*?)</td>", table) == [expected]
+    assert list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig")))) == [["value"], [expected]]
+
+
 def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
     class Frame:
         # Stands in for a pandas DataFrame, which is only recognised by its to_dict method.
@@ -921,6 +932,19 @@ def test_custom_textarea_keeps_a_leading_line_break(monkeypatch):
 def test_cli_rejects_bad_values():
     with pytest.raises(SystemExit):
         make_app().run(["shout", "hi", "--times", "many"])
+
+
+def test_start_page_shows_escaped_description_under_title():
+    specs = list(make_app().specs.values())
+    description = 'Turn <text> & "files" into results'
+    with closing(WebApp(specs, "Tools", description=description)) as web:
+        index = web.handle_get("/").body.decode()
+        assert f'<h1 dir="auto">Tools</h1><p class="description" dir="auto">{escape(description)}</p><nav' in index
+        assert "<text>" not in index
+    with closing(WebApp(specs, "Tools")) as web:
+        index = web.handle_get("/").body.decode()
+        assert '<h1 dir="auto">Tools</h1><nav class="card functions"' in index
+        assert 'class="description"' not in index
 
 
 def test_web_form_runs_function_and_shows_errors():
@@ -2364,6 +2388,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     app = App()
     live = Live()
     monkeypatch.setattr(sys, "stderr", live)
+    monkeypatch.setenv("COLUMNS", "60")
 
     @app
     def slow(progress: Progress) -> str:
@@ -2373,7 +2398,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         app.run([], prog="tools.py")
     assert exit_info.value.code == 130
-    assert live.getvalue() == "\r\x1b[Kanyface: 1/2 (50%) item 1\n"
+    assert live.getvalue() == "\r\x1b[Kanyface: [##########----------] 1/2 (50%) item 1\n"
 
 
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():
@@ -2550,3 +2575,203 @@ def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excl
             web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
         ).body.decode()
         assert '<pre dir="auto">12.50:-1.25</pre>' in page
+
+
+def test_a_default_that_is_not_a_choice_does_not_select_the_first_one():
+    app = App()
+
+    with pytest.warns(UserWarning, match="'green'"):
+
+        @app
+        def paint(color: Literal["red", "blue"] = "green") -> str:
+            return color
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        form = web.handle_get("/run/paint").body.decode()
+        assert '<option dir="auto" value="" disabled selected>Choose one</option>' in form
+        assert form.count(" selected>") == 1
+
+
+def test_cli_accepts_underscore_function_name(capsys):
+    app = App()
+
+    @app
+    def add_images(a: int, b: int) -> int:
+        return a + b
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    app.run(["add_images", "2", "3"], prog="math")
+    assert capsys.readouterr().out == "5\n"
+    with pytest.raises(SystemExit) as stopped:
+        app.run(["add_images", "--help"], prog="math")
+    assert stopped.value.code == 0
+    assert "usage: math add-images" in capsys.readouterr().out
+
+
+def test_a_result_table_can_be_scrolled_with_the_keyboard():
+    assert '<div class="table-wrap" tabindex="0" role="region" aria-label="Result table">' in table_block([{"a": 1}])
+
+
+def test_web_responses_ask_search_engines_not_to_index():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+    from anyface.web import SECURITY_HEADERS
+
+    assert ("X-Robots-Tag", "noindex") in SECURITY_HEADERS
+
+    app = App(title="Tools")
+
+    @app
+    def hello() -> str:
+        return "hi"
+
+    @app
+    def report() -> io.BytesIO:
+        buffer = io.BytesIO(b"report")
+        buffer.seek(0)
+        return buffer
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools", token=TOKEN)) as web:
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools", token=TOKEN)),
+            base_url="http://localhost",
+            follow_redirects=False,
+        )
+        bearer = {"Authorization": f"Bearer {TOKEN}"}
+        answers = [
+            client.get("/"),
+            client.get("/health"),
+            client.get("/login"),
+            client.get("/run/hello", headers=bearer),
+            client.post("/run/hello", data={}, headers=bearer),
+        ]
+        result = client.post("/run/report", data={}, headers=bearer, follow_redirects=True)
+        answers.append(result)
+        link = re.search(r'href="(/download/[^"]+)"', result.text)
+        assert link
+        answers.append(client.get(link[1], headers=bearer))
+        for response in answers:
+            assert response.headers.get("x-robots-tag") == "noindex"
+
+
+def test_api_docs_link_in_footer_only_when_the_api_is_mounted():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    app = App(title="Tools")
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        form = web.handle_get("/").body.decode()
+        assert "api/docs" not in form
+
+    with closing(WebApp(specs, "Tools", api_url="http://127.0.0.1:8000/api")) as web:
+        form = web.handle_get("/").body.decode()
+        assert '<a class="api-docs" href="/api/docs">REST API docs</a>' in form
+
+    with closing(WebApp(specs, "Tools", api_url="http://127.0.0.1:8000/api", root_path="tools/")) as web:
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools")), base_url="http://localhost", root_path="/tools"
+        )
+        page = client.get("/tools/").text
+        assert '<a class="api-docs" href="/tools/api/docs">REST API docs</a>' in page
+        assert client.get("/tools/api/docs").status_code == 200
+
+
+def _resize_app(title: str) -> App:
+    app = App(title=title)
+
+    @app
+    def resize(width: int) -> int:
+        return width
+
+    return app
+
+
+def test_browser_tab_shows_function_and_tool_without_repeating_a_shared_name():
+    multi = _resize_app("Photo tools")
+    with closing(WebApp(list(multi.specs.values()), "Photo tools")) as web:
+        form = web.handle_get("/run/resize").body.decode()
+        assert "<title>Resize - Photo tools</title>" in form
+        assert '<h1 dir="auto">Resize</h1>' in form
+
+    single = _resize_app("Resize")
+    with closing(WebApp(list(single.specs.values()), "Resize")) as web:
+        form = web.handle_get("/").body.decode()
+        assert "<title>Resize</title>" in form
+        assert '<h1 dir="auto">Resize</h1>' in form
+
+
+def test_web_table_copy_offers_a_markdown_button():
+    app = App()
+
+    @app
+    def report() -> list[dict]:
+        return [
+            {"name": "a | b\nc", "count": 2},
+            {"name": "<b>safe</b>\r\nd", "count": None},
+        ]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<b>safe</b>" not in page
+        tsv = re.search(
+            r'<pre hidden dir="auto">(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S
+        )
+        assert tsv
+        md = re.search(
+            r'<pre hidden dir="auto" data-copy="markdown">(.*?)</pre>'
+            r'<button type="button" class="copy" data-copy="markdown" data-label="Copy as Markdown" hidden>'
+            r"Copy as Markdown</button>",
+            page,
+            re.S,
+        )
+        assert md
+        text = unescape(md[1])
+        assert text == (
+            "| name | count |\n"
+            "| --- | --- |\n"
+            r"| a \| b<br>c | 2 |"
+            "\n"
+            r"| &lt;b&gt;safe&lt;/b&gt;<br>d |  |"
+        )
+        rows = list(csv.reader(io.StringIO(unescape(tsv[1]), newline=""), delimiter="\t"))
+        assert rows == [["name", "count"], ["a | b\nc", "2"], ["<b>safe</b>\r\nd", ""]]
+
+
+def test_web_addresses_in_description_and_help_are_clickable():
+    address = "https://example.com/docs?a=1&b=2"
+    link = web_address_link(escape(address))
+
+    app = App()
+
+    @app(description=f"See {address} for the format.")
+    def guide(
+        name: Annotated[str, f"See {address} and <script>alert(1)</script>"] = "",
+    ) -> str:
+        return name
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_get("/run/guide").body.decode()
+        assert f'<p class="description" dir="auto">See {link} for the format.</p>' in page
+        assert (
+            f'<p class="help" dir="auto" id="name-help">See {link} and &lt;script&gt;alert(1)&lt;/script&gt;</p>'
+            in page
+        )
+        assert "<script>alert(1)</script>" not in page
+        assert "<a " not in "".join(re.findall(r"<label\b.*?</label>", page, re.S))

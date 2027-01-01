@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import math
 import re
 from collections.abc import Callable, Mapping
 from html import escape
@@ -18,6 +19,9 @@ MAX_TABLE_ROWS = 500
 MAX_DICT_TABLES = 20
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?\Z")
+JSON_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b')
+JSON_KINDS = {"true": "bool", "false": "bool", "null": "null"}
+MAX_COLORED = 200_000
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
@@ -125,10 +129,19 @@ def has_fields(value: Any) -> bool:
     )
 
 
-def csv_cell(value: Any) -> str:
+def table_value(value: Any) -> Any:
     plain = to_jsonable(value)
+    if plain is None and isinstance(value, float) and not math.isfinite(value):
+        return float(value)
+    return plain
+
+
+def csv_cell(value: Any) -> str:
+    plain = table_value(value)
     if plain is None:
         return ""
+    if isinstance(plain, float):
+        return str(plain)
     if isinstance(plain, str):
         return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
     return dump_json(plain)
@@ -146,6 +159,23 @@ def table_delimited(rows: list[dict[Any, Any]], delimiter: str) -> str:
 
 def table_csv(rows: list[dict[Any, Any]]) -> bytes:
     return table_delimited(rows, ",").encode("utf-8-sig")
+
+
+def markdown_cell(value: Any) -> str:
+    plain = table_value(value)
+    if plain is None:
+        return ""
+    text = plain if isinstance(plain, str) else str(plain) if isinstance(plain, float) else dump_json(plain)
+    shown = escape(text, quote=False).replace("|", "\\|")
+    return shown.replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
+
+
+def table_markdown(rows: list[dict[Any, Any]]) -> str:
+    keys = list(rows[0])
+    head = "| " + " | ".join(markdown_cell(key_text(key)) for key in keys) + " |"
+    rule = "| " + " | ".join("---" for _ in keys) + " |"
+    body = ["| " + " | ".join(markdown_cell(row[key]) for key in keys) + " |" for row in rows]
+    return "\n".join([head, rule, *body])
 
 
 def table_heading(key: Any, numeric: bool) -> str:
@@ -170,8 +200,11 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     else:
         unit = "row" if len(rows) == 1 else "rows"
         note = f'<p class="table-note" dir="auto">{len(rows)} {unit}.</p>'
-    table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
-    return output_block(table_delimited(shown, "\t"), table)
+    table = (
+        '<div class="table-wrap" tabindex="0" role="region" aria-label="Result table">'
+        f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}"
+    )
+    return output_block(table_delimited(shown, "\t"), table, table_markdown(shown))
 
 
 def is_number(value: Any) -> bool:
@@ -188,7 +221,7 @@ def color_swatch(text: str) -> str:
 
 
 def table_cell(value: Any) -> str:
-    plain = to_jsonable(value)
+    plain = table_value(value)
     if plain is None:
         return '<td dir="auto"></td>'
     if is_number(plain):
@@ -224,16 +257,47 @@ def without_closing_punctuation(address: str) -> str:
     return address[:end]
 
 
-def output_block(text: str, visible: str = "") -> str:
+def colored_json(text: str) -> str:
+    parts: list[str] = []
+    position = 0
+    for match in JSON_TOKEN.finditer(text):
+        parts.append(escape(text[position : match.start()]))
+        token = match[0]
+        if token.startswith('"'):
+            kind = "key" if text.startswith(":", match.end()) else "string"
+        else:
+            kind = JSON_KINDS.get(token, "number")
+        parts.append(f'<span class="json-{kind}">{linked_text(token)}</span>')
+        position = match.end()
+    parts.append(escape(text[position:]))
+    return "".join(parts)
+
+
+def is_json_result(value: Any) -> bool:
+    value = buffer_contents(value)
+    if value is None or isinstance(value, (str, float)):
+        return False
+    return isinstance(to_jsonable(value), (dict, list))
+
+
+def output_block(text: str, visible: str = "", markdown: str | None = None) -> str:
     lead = "\n" if text.startswith(("\n", "\r")) else ""
     pre = (
         f'<pre hidden dir="auto">{lead}{escape(text)}</pre>'
         if visible
         else f'<pre dir="auto">{lead}{linked_text(text)}</pre>'
     )
+    extra = (
+        f'<pre hidden dir="auto" data-copy="markdown">{escape(markdown)}</pre>'
+        '<button type="button" class="copy" data-copy="markdown" data-label="Copy as Markdown" hidden>'
+        "Copy as Markdown</button>"
+        if markdown is not None
+        else ""
+    )
     return (
         f'<div class="output">{visible}{pre}'
         '<button type="button" class="copy" hidden>Copy</button>'
+        f"{extra}"
         '<span class="copy-status sr-only" role="status"></span></div>'
     )
 
@@ -242,6 +306,8 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
+    if len(text) <= MAX_COLORED and is_json_result(value):
+        return output_block(text, f'<pre dir="auto">{colored_json(text)}</pre>')
     swatch = color_swatch(text)
     hint = unreadable_hint(value)
     note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""
