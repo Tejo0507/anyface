@@ -366,3 +366,35 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
+    from anyface.cli import build_parser
+    from anyface.spec import legacy_option_name, option_name
+
+    def book(seat: int, class_: str = "economy"):
+        return seat, class_
+
+    spec = build_spec(book)
+    param = spec.params[1]
+    assert option_name(param) == "--class"
+    assert legacy_option_name(param) == "--class-"
+
+    parser = build_parser([spec], "book")
+    help_text = parser.format_help()
+    assert "--class CLASS" in help_text
+    assert "--class-" not in help_text
+
+    assert parser.parse_args(["1", "--class", "business"]).class_ == "business"
+    assert parser.parse_args(["1", "--class-", "first"]).class_ == "first"
+
+    def conflict(from_: str, from__: str):
+        return from_, from__
+
+    with pytest.raises(UnsupportedTypeError, match="--from"):
+        build_spec(conflict)
+
+    def distinct(class_: str, klass: str):
+        return class_, klass
+
+    assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]

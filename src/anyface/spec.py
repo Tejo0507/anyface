@@ -264,7 +264,14 @@ def raw_annotations(source: Any) -> dict[str, Any]:
 
 def option_name(param: Param, owner: str = "") -> str:
     name = f"{owner}_{param.name}" if owner else param.name
-    return "--" + name.replace("_", "-")
+    return "--" + name.replace("_", "-").rstrip("-")
+
+
+def legacy_option_name(param: Param, owner: str = "") -> str | None:
+    name = f"{owner}_{param.name}" if owner else param.name
+    raw = "--" + name.replace("_", "-")
+    canonical = option_name(param, owner)
+    return raw if raw != canonical else None
 
 
 def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
