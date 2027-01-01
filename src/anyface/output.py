@@ -34,12 +34,21 @@ FILE_SIGNATURES = (
 )
 PLAIN_TYPES = (int, bool, type(None))
 TOO_DEEP = "the result is nested too deeply, so it can't be written as JSON"
+TOO_LONG = "the number is too long to show"
 LISTED_TYPES = (
     collections.abc.Sequence,
     collections.abc.Set,
     collections.abc.Iterator,
     collections.abc.ValuesView,
 )
+
+
+def check_int(value: int) -> int:
+    try:
+        str(value)
+    except ValueError:
+        raise ValueError(TOO_LONG) from None
+    return value
 
 
 def buffer_contents(value: Any) -> Any:
@@ -59,6 +68,8 @@ def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     value = buffer_contents(value)
     if isinstance(value, (io.BytesIO, io.StringIO)):
         return well_formed(str(value))
+    if type(value) is int:
+        return check_int(value)
     if type(value) in PLAIN_TYPES:
         return value
     if type(value) is str:
@@ -72,7 +83,7 @@ def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     if isinstance(value, float):
         return float(value) if math.isfinite(value) else None
     if isinstance(value, int):
-        return value
+        return check_int(value)
     if isinstance(value, str):
         return well_formed(value)
     if isinstance(value, Path):
@@ -240,6 +251,10 @@ def dump_json(value: Any, *, indent: int | None = None, separators: tuple[str, s
         return json.dumps(value, indent=indent, ensure_ascii=False, allow_nan=False, separators=separators)
     except RecursionError:
         raise ValueError(TOO_DEEP) from None
+    except ValueError as error:
+        if "integer string conversion" in str(error):
+            raise ValueError(TOO_LONG) from None
+        raise
 
 
 def to_json(value: Any, compact: bool = False) -> str:
