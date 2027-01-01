@@ -65,6 +65,14 @@ class FunctionSpec:
     examples: str = ""
 
     @property
+    def description_with_examples(self) -> str:
+        if not self.examples:
+            return self.description
+        fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", self.examples))])
+        block = f"Examples:\n\n{fence}text\n{self.examples}\n{fence}"
+        return f"{self.description}\n\n{block}" if self.description else block
+
+    @property
     def cli_name(self) -> str:
         return self.name.replace("_", "-")
 
@@ -157,6 +165,8 @@ def build_spec(
         params.append(build_param(parameter.name, annotation, parameter.default, help_text))
 
     check_flags_are_unique(name, params)
+    check_limits_can_be_met(name, params)
+    warn_default_outside_limits(name, params)
     warn_default_not_a_choice(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
@@ -277,6 +287,19 @@ def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
         yield from option_params(field, f"{owner}_{param.name}" if owner else param.name)
 
 
+def warn_default_outside_limits(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.limits is None or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        problem = param.limits.problem(param.default)
+        if problem and not problem.startswith("can't be checked"):
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) {problem}, "
+                "so the web form refuses it unless it is changed.",
+                stacklevel=2,
+            )
+
+
 def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
     for param in params:
         if param.kind != "choice" or param.default is EMPTY or param.default is None or param.variadic:
@@ -286,9 +309,17 @@ def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
         except ValueError:
             warnings.warn(
                 f"{function}(): the default of '{param.name}' ({param.default!r}) is not one of "
-                f"{', '.join(param.choice_labels)}, so the web form cannot show it.",
+                f"{', '.join(param.choice_labels)}, so the web form can't show it.",
                 stacklevel=2,
             )
+
+
+def check_limits_can_be_met(function: str, params: list[Param]) -> None:
+    for param in params:
+        for part in (param, param.item):
+            clash = part and part.limits and part.limits.contradiction()
+            if clash:
+                raise ValueError(f"{function}(): no value can meet the limits of '{param.name}': {clash}.")
 
 
 def check_flags_are_unique(function: str, params: list[Param]) -> None:
