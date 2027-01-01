@@ -4,7 +4,7 @@ import csv
 import dataclasses
 import io
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -34,21 +34,40 @@ def result_parts(result: Any, link: Linker) -> str:
         return file_block(result, link)
     if isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
-    if isinstance(result, dict) and any(is_file_result(item) for item in result.values()):
-        return "".join(
-            file_block(item, link, key_text(key)) if is_file_result(item) else text_block({key: item})
+    if isinstance(result, dict):
+        # Keep records and mappings on their normal JSON path, even if they define to_dict.
+        tables = {
+            key: rows
             for key, item in result.items()
-        )
+            if not isinstance(item, Mapping) and not has_fields(item) and (rows := table_rows(item)) is not None
+        }
+        if not tables and not any(is_file_result(item) for item in result.values()):
+            return text_block(result)
+        parts = []
+        table_number = 0
+        for key, item in result.items():
+            if is_file_result(item):
+                parts.append(file_block(item, link, key_text(key)))
+            elif key in tables:
+                table_number += 1
+                name = key_text(key)
+                if not name.strip():
+                    name = f"Table {table_number}"
+                parts.append(f'<h3 dir="auto">{escape(name)}</h3>')
+                parts.append(table_result(tables[key], link, f"{name}.csv"))
+            else:
+                parts.append(text_block({key: item}))
+        return "".join(parts)
     rows = table_rows(result)
-    if rows is not None:
-        contents = table_csv(rows)
-        address, name = link(contents, "result.csv")
-        label = f"Download CSV ({size_text(len(contents))})"
-        download = (
-            f'<p class="table-note" dir="auto"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
-        )
-        return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
-    return text_block(result)
+    return table_result(rows, link, "result.csv") if rows is not None else text_block(result)
+
+
+def table_result(rows: list[dict[Any, Any]], link: Linker, filename: str) -> str:
+    contents = table_csv(rows)
+    address, name = link(contents, filename)
+    label = f"Download CSV ({size_text(len(contents))})"
+    download = f'<p class="table-note" dir="auto"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
+    return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
 
 
 def file_block(result: Path | bytes | io.BytesIO, link: Linker, filename: str | None = None) -> str:
