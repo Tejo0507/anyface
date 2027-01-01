@@ -31,7 +31,7 @@ from anyface.network import check_port_free, display_host, local_url, port_messa
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
-from anyface.progress import progress_text
+from anyface.progress import number_text, progress_text
 from anyface.results import error_box, result_parts
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
@@ -498,7 +498,7 @@ class WebApp:
         bar, status = "<progress></progress>", "Working on it."
         if run.progress is not None:
             done, total, message = run.progress
-            bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else bar
+            bar = f'<progress value="{number_text(done)}" max="{number_text(total)}"></progress>' if total else bar
             status = progress_text(done, total, message)
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
