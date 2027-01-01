@@ -26,7 +26,33 @@ ISO_DURATION = re.compile(
     r"^P(?:(?P<w>\d+(?:\.\d+)?)W)?(?:(?P<d>\d+(?:\.\d+)?)D)?"
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
+WORD_DURATION = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])"
+    r"\s*(?:,\s*)?)+$",
+    re.IGNORECASE | re.ASCII,
+)
+DURATION_UNITS = {
+    "d": "days",
+    "day": "days",
+    "days": "days",
+    "h": "hours",
+    "hr": "hours",
+    "hrs": "hours",
+    "hour": "hours",
+    "hours": "hours",
+    "m": "minutes",
+    "min": "minutes",
+    "mins": "minutes",
+    "minute": "minutes",
+    "minutes": "minutes",
+    "s": "seconds",
+    "sec": "seconds",
+    "secs": "seconds",
+    "second": "seconds",
+    "seconds": "seconds",
+}
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
+LOOKS_NUMERIC = re.compile(r"^\s*[+-]?\d[\d,._]*(?:[eE][+-]?\d+)?\s*$")
 EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
 MAX_EXPONENT = 1000
 LONGEST_NAME = 200
@@ -44,6 +70,12 @@ def to_str(value: Any) -> str:
     return value
 
 
+def number_hint(value: Any) -> str:
+    if isinstance(value, str) and LOOKS_NUMERIC.match(value) and not value.strip().isdigit():
+        return ". Write it with digits only, for example 1000 or 1_000"
+    return ""
+
+
 def to_int(value: Any) -> int:
     if isinstance(value, bool):
         raise TypeError(f"expected a whole number, got {value}")
@@ -56,7 +88,7 @@ def to_int(value: Any) -> int:
             return int(value)
         except ValueError:
             pass
-    raise ValueError(f"{quoted(value)} is not a whole number")
+    raise ValueError(f"{quoted(value)} is not a whole number{number_hint(value)}")
 
 
 def to_float(value: Any) -> float:
@@ -65,7 +97,7 @@ def to_float(value: Any) -> float:
             return float(value)
         except (ValueError, OverflowError):
             pass
-    raise ValueError(f"{quoted(value)} is not a number")
+    raise ValueError(f"{quoted(value)} is not a number{number_hint(value)}")
 
 
 def to_bool(value: Any) -> bool:
@@ -135,7 +167,7 @@ def to_timedelta(value: Any) -> timedelta:
         return value
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise TypeError(f"expected a duration, got {quoted(value)}")
-    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00 or 90 (seconds)"
+    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00, 90 (seconds) or 1h 30m"
     try:
         if isinstance(value, (int, float)):
             return timedelta(seconds=value)
@@ -152,6 +184,11 @@ def to_timedelta(value: Any) -> timedelta:
                 minutes=parts.get("m", 0),
                 seconds=parts.get("s", 0),
             )
+        elif WORD_DURATION.match(body):
+            totals = dict.fromkeys(DURATION_UNITS.values(), 0.0)
+            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", body.lower()):
+                totals[DURATION_UNITS[unit]] += float(amount)
+            duration = timedelta(**totals)
         else:
             duration = timedelta(seconds=float(body))
         return -duration if negative else duration

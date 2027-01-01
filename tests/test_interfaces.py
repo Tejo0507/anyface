@@ -5,6 +5,7 @@ import re
 import sys
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from enum import Enum
 from html import escape, unescape
 from pathlib import Path
@@ -17,6 +18,7 @@ from web_helpers import post_form
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs, title_case
+from anyface.output import to_text
 from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
@@ -501,6 +503,39 @@ def test_results_are_shown_as_json_whatever_their_shape():
     report = Report(date(2026, 12, 8), Case.lower, (Path("a.txt"),))
     assert json.loads(to_text(report)) == {"day": "2026-12-08", "case": "lower", "files": ["a.txt"]}
     assert json.loads(to_text(numbers())) == [1, 2]
+
+
+def test_a_result_without_readable_text_gets_a_hint_naming_its_class(capsys):
+    class Report:
+        pass
+
+    class Named:
+        def __str__(self) -> str:
+            return "named result"
+
+    class Shown:
+        def __repr__(self) -> str:
+            return "shown result"
+
+    hint = "Report has no readable text. Return a dict, a dataclass or text instead."
+    report = Report()
+    assert to_text(report) == str(report)
+    page = text_block(report)
+    assert hint in page and escape(str(report)) in page
+
+    app = App()
+
+    @app
+    def report_it():
+        return report
+
+    assert app.run([], prog="tool") is report
+    shown = capsys.readouterr()
+    assert shown.out == f"{report}\n"
+    assert shown.err == f"anyface: {hint}\n"
+
+    for readable in (Named(), Shown(), "text", 3, {"a": 1}, [1]):
+        assert "no readable text" not in text_block(readable)
 
 
 @pytest.mark.parametrize(
@@ -2340,6 +2375,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     app = App()
     live = Live()
     monkeypatch.setattr(sys, "stderr", live)
+    monkeypatch.setenv("COLUMNS", "60")
 
     @app
     def slow(progress: Progress) -> str:
@@ -2349,7 +2385,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         app.run([], prog="tools.py")
     assert exit_info.value.code == 130
-    assert live.getvalue() == "\r\x1b[Kanyface: 1/2 (50%) item 1\n"
+    assert live.getvalue() == "\r\x1b[Kanyface: [##########----------] 1/2 (50%) item 1\n"
 
 
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():
@@ -2473,3 +2509,90 @@ def test_web_form_marks_user_text_with_automatic_direction():
 )
 def test_title_case_splits_camel_case_names_into_words(name, label):
     assert title_case(name) == label
+
+
+@pytest.mark.parametrize("color", ["#abc", "#2f6f4e", "#2f6f4e80"])
+def test_hex_color_results_show_a_preview(color: str):
+    shown = text_block(color)
+    assert f"background-color:{color}" in shown
+    assert f'<pre hidden dir="auto">{color}</pre>' in shown
+
+    table = table_block([{"color": color}])
+    assert f"background-color:{color}" in table
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert color in copied and "<span" not in copied
+
+
+def test_hex_color_copy_and_csv_keep_the_plain_code():
+    color = "#2f6f4e"
+    rows = [{"color": color}]
+    table = table_block(rows)
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert copied.replace("\r\n", "\n") == f"color\n{color}\n"
+    exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
+    assert exported == [["color"], [color]]
+
+
+@pytest.mark.parametrize("value", ["#12", "#fff;x", "#ggg", "prefix #fff"])
+def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
+    assert "background-color:" not in text_block(value)
+    table = table_block([{"color": value}])
+    assert "background-color:" not in table
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert value in copied
+
+
+def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excluded():
+    app = App()
+
+    @app
+    def prices(
+        price: Annotated[Decimal, Limits(ge=0)],
+        adjustment: Decimal,
+    ) -> str:
+        return f"{price}:{adjustment}"
+
+    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
+        form = web.handle_get("/run/prices").body.decode()
+        assert re.search(r'<input[^>]*id="price"[^>]*inputmode="decimal"', form)
+        adjustment = re.search(r'<input[^>]*id="adjustment"[^>]*>', form)
+        assert adjustment is not None and "inputmode=" not in adjustment.group()
+
+        page = post_form(
+            web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
+        ).body.decode()
+        assert '<pre dir="auto">12.50:-1.25</pre>' in page
+
+
+def test_a_default_that_is_not_a_choice_does_not_select_the_first_one():
+    app = App()
+
+    with pytest.warns(UserWarning, match="'green'"):
+
+        @app
+        def paint(color: Literal["red", "blue"] = "green") -> str:
+            return color
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        form = web.handle_get("/run/paint").body.decode()
+        assert '<option dir="auto" value="" disabled selected>Choose one</option>' in form
+        assert form.count(" selected>") == 1
+
+
+def test_cli_accepts_underscore_function_name(capsys):
+    app = App()
+
+    @app
+    def add_images(a: int, b: int) -> int:
+        return a + b
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    app.run(["add_images", "2", "3"], prog="math")
+    assert capsys.readouterr().out == "5\n"
+    with pytest.raises(SystemExit) as stopped:
+        app.run(["add_images", "--help"], prog="math")
+    assert stopped.value.code == 0
+    assert "usage: math add-images" in capsys.readouterr().out
