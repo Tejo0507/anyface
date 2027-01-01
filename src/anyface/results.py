@@ -5,6 +5,7 @@ import dataclasses
 import io
 import re
 from collections.abc import Callable, Mapping
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,10 @@ def has_fields(value: Any) -> bool:
 
 
 def csv_cell(value: Any) -> str:
+    # A finite Decimal is a number, even though to_jsonable() turns it into
+    # text; guard only real text so negatives stay numeric in spreadsheets.
+    if isinstance(value, Decimal) and value.is_finite():
+        return str(value)
     plain = to_jsonable(value)
     if plain is None:
         return ""
