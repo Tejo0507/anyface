@@ -37,7 +37,6 @@ class Limits:
             return f"can't be checked against its limits ({error})"
 
     def contradiction(self) -> str | None:
-        """Name two limits that no value can satisfy together, if there are two."""
         try:
             for low in ("ge", "gt"):
                 for high in ("le", "lt"):
