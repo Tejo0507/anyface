@@ -19,6 +19,38 @@ RESERVED_NAMES = {"web", "api", "mcp", "help", "completion"}
 NOTHING_REGISTERED = "No functions registered. Decorate at least one function with @anyface."
 
 
+def join_names(names: list[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def reserved_message(spec: FunctionSpec, clashing: set[str]) -> str:
+    names = sorted(clashing)
+    taken = {param.name for param in spec.params}
+    suggestions = []
+    for name in names:
+        base = f"{name}_text" if name == "help" else f"{name}_option"
+        suggestion = base
+        number = 2
+        while suggestion in RESERVED_NAMES or suggestion in taken or suggestion in suggestions:
+            suggestion = f"{base}_{number}"
+            number += 1
+        suggestions.append(suggestion)
+    flags = join_names([f"--{name}" for name in names])
+    if len(names) == 1:
+        return (
+            f"{spec.name}(): the parameter name {names[0]} is reserved by anyface, "
+            f"because the command line uses {flags} itself. "
+            f"Rename it, for example to {suggestions[0]}."
+        )
+    return (
+        f"{spec.name}(): the parameter names {join_names(names)} are reserved by anyface, "
+        f"because the command line uses {flags} itself. "
+        f"Rename them, for example to {join_names(suggestions)}."
+    )
+
+
 class App:
     def __init__(self, title: str | None = None, version: str | None = None) -> None:
         self.title = title
@@ -54,7 +86,7 @@ class App:
             raise ValueError(f"A function named '{spec.name}' is already registered.")
         clashing = RESERVED_NAMES & {param.name for param in spec.params}
         if clashing:
-            raise ValueError(f"{spec.name}(): parameter names {sorted(clashing)} are reserved by anyface.")
+            raise ValueError(reserved_message(spec, clashing))
         self.specs[spec.name] = spec
         return func
 

@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- When a parameter name is reserved, such as `help`, the message says the command line uses `--help` itself and suggests another name, such as `help_text`.
 - A function can be called by its Python name on the command line, so `add_images` works as well as `add-images`.
 - A misspelled field in the REST API or MCP gets a suggestion, such as `did you mean 'width'?`
 - The terminal shows a progress bar when the total is known.
