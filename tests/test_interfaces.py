@@ -1905,3 +1905,35 @@ def test_web_form_marks_user_text_with_automatic_direction():
     assert '<pre dir="ltr">greet --name=مرحبا</pre>' in page
     assert "unicode-bidi: plaintext" in page
     assert "text-align: start" in page
+
+
+def test_api_docs_link_in_footer_only_when_the_api_is_mounted():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    app = App(title="Tools")
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        form = web.handle_get("/").body.decode()
+        assert "api/docs" not in form
+
+    with closing(WebApp(specs, "Tools", api_url="http://127.0.0.1:8000/api")) as web:
+        form = web.handle_get("/").body.decode()
+        assert '<a class="api-docs" href="/api/docs">REST API docs</a>' in form
+
+    with closing(WebApp(specs, "Tools", api_url="http://127.0.0.1:8000/api", root_path="tools/")) as web:
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools")), base_url="http://localhost", root_path="/tools"
+        )
+        page = client.get("/tools/").text
+        assert '<a class="api-docs" href="/tools/api/docs">REST API docs</a>' in page
+        assert client.get("/tools/api/docs").status_code == 200
