@@ -58,6 +58,22 @@ jobs:
       - if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.13'
         run: pytest -q -n auto
 
+  time-zones:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: ["Asia/Kolkata", "America/New_York", "Pacific/Auckland"]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
   oldest-dependencies:
     runs-on: ubuntu-latest
     steps:
