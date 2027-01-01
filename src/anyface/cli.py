@@ -373,6 +373,9 @@ def positional_names(params: Sequence[Param]) -> set[str]:
 
 def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
     positional = positional_names(spec.params)
+    taken_flags = set(parser._option_string_actions) | {
+        option_name(p) for p in spec.params if p.kind != "model" and p.name not in positional
+    }
     for param in spec.params:
         if param.kind == "model":
             group = parser.add_argument_group(param.name.replace("_", " "), escape_description(param.help) or None)
@@ -393,6 +396,7 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
                 param.required,
                 param.default,
                 legacy_option_name(param),
+                taken_flags,
             )
 
 
@@ -421,12 +425,24 @@ def add_option(
     required: bool,
     default: Any,
     alias: str | None = None,
+    taken_flags: set[str] = frozenset(),  # type: ignore[assignment]
 ) -> None:
     default = None if required else default
     if param.kind == "bool":
+        neg_flag = "--no-" + flag[2:]
+        alias_flag: str | None = None
+        if flag.startswith("--no-") and len(flag) > 5:
+            stripped = "--" + flag[5:]
+            if stripped not in taken_flags:
+                alias_flag = neg_flag
+                neg_flag = stripped
         action = parser.add_argument(
-            flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
+            flag, neg_flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
         )
+        if alias_flag is not None:
+            parser.add_argument(
+                alias_flag, action="store_false", dest=dest, default=argparse.SUPPRESS, help=argparse.SUPPRESS
+            )
         if alias:
             parser._option_string_actions[alias] = action
             parser._option_string_actions["--no-" + alias[2:]] = action
@@ -456,8 +472,10 @@ def value_options(param: Param) -> dict[str, Any]:
 
 class FlagAction(argparse.Action):
     def __init__(self, option_strings: Sequence[str], dest: str, **kwargs: Any) -> None:
-        flag = option_strings[0]
-        super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
+        if len(option_strings) == 1:
+            flag = option_strings[0]
+            option_strings = [flag, "--no-" + flag[2:]]
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
 
     def __call__(self, parser: Any, namespace: Any, values: Any, option_string: str | None = None) -> None:
         setattr(namespace, self.dest, not str(option_string).startswith(self.option_strings[1]))

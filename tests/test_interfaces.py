@@ -2188,13 +2188,19 @@ def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
 
 
 def test_bool_parameter_whose_name_starts_with_no(capsys):
+    from anyface.cli import build_parser
+
     app = App()
 
     @app
     def paint(no_color: bool = False) -> bool:
         return no_color
 
-    for args, expected in [(["--no-color"], "True"), (["--no-no-color"], "False")]:
+    help_text = build_parser(list(app.specs.values()), "Tools").format_help()
+    assert "--no-color, --color" in help_text
+    assert "--no-no-color" not in help_text
+
+    for args, expected in [(["--no-color"], "True"), (["--color"], "False"), (["--no-no-color"], "False")]:
         app.run(args)
         assert capsys.readouterr().out == expected + "\n", args
 
@@ -2202,6 +2208,26 @@ def test_bool_parameter_whose_name_starts_with_no(capsys):
     with closing(WebApp(list(app.specs.values()), "Tools", command=["python", "app.py"])) as web:
         page = post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"no_color=on").body.decode()
         assert "python app.py --no-color</pre>" in page
+
+
+def test_no_prefix_bool_keeps_double_no_when_positive_name_is_taken(capsys):
+    import json
+
+    from anyface.cli import build_parser
+
+    app = App()
+
+    @app
+    def show(color: str = "blue", no_color: bool = False) -> list:
+        return [color, no_color]
+
+    help_text = build_parser(list(app.specs.values()), "Tools").format_help()
+    assert "--no-color, --no-no-color" in help_text
+
+    app.run(["--color", "red", "--no-color"])
+    assert json.loads(capsys.readouterr().out) == ["red", True]
+    app.run(["--color", "red", "--no-no-color"])
+    assert json.loads(capsys.readouterr().out) == ["red", False]
 
 
 def test_cli_command_survives_dashes_and_list_options():
