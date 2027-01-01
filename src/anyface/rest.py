@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from anyface.convert import read_json
+from anyface.convert import closest_name, read_json
 from anyface.errors import ConversionError, Key
 from anyface.execution import Run, Runner, TooManyRuns, public_error
 from anyface.network import check_port_free, local_url, other_devices_note, proxy_note
@@ -101,6 +101,15 @@ def create_api(
         return JSONResponse({"detail": detail}, 405, headers=getattr(error, "headers", None))
 
     api.add_exception_handler(405, method_not_allowed)
+
+    async def not_found(request: Any, error: Any) -> JSONResponse:
+        root, local = route_path(request)
+        name = local.strip("/")
+        close = closest_name(name, [spec.name for spec in specs]) if name and "/" not in name else None
+        detail = f"Not Found. Did you mean {root}/{close}?" if close else getattr(error, "detail", "Not Found")
+        return JSONResponse({"detail": detail}, 404, headers=getattr(error, "headers", None))
+
+    api.add_exception_handler(404, not_found)
 
     dependencies = [Depends(token_check(token))] if token else []
     shared = runner or Runner()
