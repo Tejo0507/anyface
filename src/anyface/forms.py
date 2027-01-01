@@ -202,7 +202,7 @@ def render_input(param: Param, name: str, state: FormState, label: str = "") -> 
         return render_field(replace(param, name=name), label, state)
 
     marker = ' <span class="required">*</span>' if param.required else ""
-    help_html = f'<p class="help" dir="auto">{escape(param.help)}</p>' if param.help else ""
+    help_html = f'<p class="help" dir="auto">{escape(param.group_help)}</p>' if param.group_help else ""
     inner = "".join(render_input(shown_field(item, param), f"{name}.{item.name}", state) for item in param.fields)
     error = state.errors.get(name)
     error_html = f'<p class="field-error" dir="auto" role="alert">{escape(error)}</p>' if error else ""

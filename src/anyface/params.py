@@ -133,6 +133,15 @@ class Param:
     loose: bool = False
 
     @property
+    def group_help(self) -> str:
+        description = ""
+        if self.kind == "model" and inspect.isclass(self.base_type):
+            own = self.base_type.__dict__.get("__doc__")
+            if isinstance(own, str) and own.strip() and not own.strip().startswith(f"{self.base_type.__name__}("):
+                description = inspect.cleandoc(own)
+        return " ".join(part for part in (self.help, description) if part)
+
+    @property
     def required(self) -> bool:
         return self.default is EMPTY
 
