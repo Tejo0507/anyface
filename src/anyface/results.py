@@ -280,7 +280,18 @@ def is_json_result(value: Any) -> bool:
     return isinstance(to_jsonable(value), (dict, list))
 
 
+def numbered_text(text: str) -> str:
+    lines = text.replace(chr(13) + chr(10), chr(10)).replace(chr(13), chr(10)).split(chr(10))
+    if lines and lines[-1] == "":
+        lines.pop()
+    if len(lines) < 20:
+        return ""
+    shown = "".join(f'<span class="line" dir="auto">{linked_text(line)}</span>' for line in lines)
+    return f'<pre class="numbered" dir="auto">{shown}</pre>'
+
+
 def output_block(text: str, visible: str = "", markdown: str | None = None) -> str:
+    visible = visible or numbered_text(text)
     lead = "\n" if text.startswith(("\n", "\r")) else ""
     pre = (
         f'<pre hidden dir="auto">{lead}{escape(text)}</pre>'
@@ -295,7 +306,7 @@ def output_block(text: str, visible: str = "", markdown: str | None = None) -> s
         else ""
     )
     return (
-        f'<div class="output">{visible}{pre}'
+        f'<div class="output">{pre}{visible}'
         '<button type="button" class="copy" hidden>Copy</button>'
         f"{extra}"
         '<span class="copy-status sr-only" role="status"></span></div>'
