@@ -56,3 +56,13 @@ def test_a_terminal_gets_the_bar_on_one_line(monkeypatch):
 
     app.run([], prog="tools.py")
     assert live.getvalue() == "\r\x1b[Kanyface: [#######-------------] 40/120 (33%) photo-40.jpg\n"
+
+
+def test_a_long_message_keeps_the_bar_and_is_cut_instead():
+    line = progress_line(1, 4, "x" * 55, 80)
+    assert line.startswith("anyface: [#####---------------]") and line.endswith("...") and len(line) <= 79
+
+
+def test_no_bar_for_negative_or_nan_totals():
+    assert "[" not in progress_line(1, -4, "a", 80)
+    assert "[" not in progress_line(1, float("nan"), "a", 80)

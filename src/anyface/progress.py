@@ -38,9 +38,9 @@ def progress_line(done: float, total: float | None, message: str, width: int) ->
     """The line for a terminal `width` columns wide: a bar when the total is known, cut short so it never wraps."""
     prefix = "anyface: "
     text = progress_text(done, total, message)
-    if total:
+    if total is not None and total > 0:
         # "#" and "-" work in every terminal, including the Windows ones that can't show block characters.
-        size = min(BAR_SIZE, width - 1 - len(prefix) - len(text) - 3)
+        size = min(BAR_SIZE, width - 1 - len(prefix) - len(progress_text(done, total)) - 3)
         if size >= MIN_BAR:
             filled = round(size * max(0.0, min(done / total, 1)))
             text = f"[{'#' * filled}{'-' * (size - filled)}] {text}"
