@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import math
 import re
 from collections.abc import Callable, Mapping
 from html import escape
@@ -124,7 +125,15 @@ def has_fields(value: Any) -> bool:
     )
 
 
+def non_finite_text(value: float) -> str:
+    if math.isnan(value):
+        return "NaN"
+    return "inf" if value > 0 else "-inf"
+
+
 def csv_cell(value: Any) -> str:
+    if isinstance(value, float) and not math.isfinite(value):
+        return non_finite_text(value)
     plain = to_jsonable(value)
     if plain is None:
         return ""
@@ -178,6 +187,8 @@ def is_number(value: Any) -> bool:
 
 
 def table_cell(value: Any) -> str:
+    if isinstance(value, float) and not math.isfinite(value):
+        return f'<td class="number" dir="auto">{non_finite_text(value)}</td>'
     plain = to_jsonable(value)
     if plain is None:
         return '<td dir="auto"></td>'
