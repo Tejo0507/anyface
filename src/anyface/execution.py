@@ -205,6 +205,11 @@ class Run:
         try:
             result = self.collect() if self.spec.streams else self.execution.call()
             self.settle("done", self.render(result) if self.render is not None else result)
+        except SystemExit as error:
+            if error.code is None or error.code == 0:
+                self.settle("done", self.render(None) if self.render is not None else None)
+            elif self.settle("failed", error=error_message(error), exception=error):
+                traceback.print_exc()
         except RunCancelled:
             self.settle("cancelled", error="The run was stopped.")
         except BaseException as error:
