@@ -43,7 +43,8 @@ def test_colored_json_escapes_script_values_and_keeps_urls_linked():
     assert '<span class="json-string">&quot;&lt;script&gt;' in html
     assert '<a href="https://example.com/a" target="_blank" rel="noopener noreferrer">https://example.com/a</a>' in html
 
-    copied = re.search(r"<pre hidden>(.*?)</pre>", html, re.S)[1]
+    assert '<pre dir="auto">{\n' in html
+    copied = re.search(r'<pre hidden dir="auto">(.*?)</pre>', html, re.S)[1]
     assert json.loads(unescape(copied)) == value
 
 

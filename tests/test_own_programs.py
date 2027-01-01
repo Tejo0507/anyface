@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, ConversionError
 from anyface.commands import cli_command
@@ -58,7 +59,7 @@ def test_a_failed_check_in_a_model_is_an_input_error_everywhere(body, message, c
     assert message in capsys.readouterr().err
     form = f"ratio.top={body['top']}&ratio.bottom={body['bottom']}".encode()
     with closing(WebApp([spec], "Tool")) as web:
-        page = web.handle_post("/run/share", "application/x-www-form-urlencoded", form)
+        page = post_form(web, "/run/share", "application/x-www-form-urlencoded", form)
     assert 'class="field-error"' in page.body.decode()
     assert message.replace("'", "&#x27;") in page.body.decode()
 
@@ -111,7 +112,7 @@ def test_an_optional_group_with_a_checkbox_can_stay_empty_in_the_web_form():
             (b"trim.colour=red&trim.shiny=on&pair.2=4", [Trim("red", True), (False, 4)]),
         ):
             web.jobs.clear()
-            web.handle_post("/run/paint", "application/x-www-form-urlencoded", form)
+            post_form(web, "/run/paint", "application/x-www-form-urlencoded", form)
             (job,) = web.jobs.values()
             assert job.run.result == expected
 
@@ -143,7 +144,7 @@ def test_spaces_in_the_lines_of_a_web_list_are_kept():
     _, spec = only_spec(rows)
     with closing(WebApp([spec], "Tool")) as web:
         form = b"maze=++%23%0D%0A+%23+%0D%0A%0D%0A+++&numbers=+1+%0D%0A++%0D%0A2"
-        web.handle_post("/run/rows", "application/x-www-form-urlencoded", form)
+        post_form(web, "/run/rows", "application/x-www-form-urlencoded", form)
         (job,) = web.jobs.values()
         assert job.run.result == [["  #", " # ", "   "], [1, 2]]
 
@@ -156,7 +157,7 @@ def test_inputs_that_clash_on_the_command_line_are_named_in_one_line():
     with pytest.raises(SystemExit, match=r"^anyface: paint\(\): two inputs would both use the option --no-color\."):
         app.run([], prog="tool")
     with closing(WebApp([spec], "Tool")) as web:
-        web.handle_post("/run/paint", "application/x-www-form-urlencoded", b"color=on")
+        post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"color=on")
         (job,) = web.jobs.values()
         assert job.run.result is True
 
@@ -170,6 +171,22 @@ def test_help_in_any_language_survives_an_old_code_page(tmp_path):
     )
     assert done.returncode == 0, done.stderr
     assert "नमस्ते 名前 👩" in done.stdout.decode()
+
+
+def test_a_tool_prints_its_own_version_when_run_as_a_script(tmp_path):
+    script = tmp_path / "app.py"
+    script.write_text(
+        "from anyface import App\n\n"
+        "app = App(title='Image tools', version='2.1')\n\n"
+        "@app\n"
+        "def resize(width: int = 800) -> int:\n"
+        "    return width\n\n"
+        'if __name__ == "__main__":\n'
+        "    app.run()\n"
+    )
+    done = subprocess.run([sys.executable, str(script), "--version"], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().strip() == "app.py 2.1"
 
 
 def test_a_sound_is_offered_as_a_wav_file():
@@ -273,8 +290,8 @@ def test_a_list_of_objects_with_fields_shows_as_a_table_with_a_csv(make):
         return named_link(result, name)
 
     shown = result_parts([make("<Oslo>", 700_000), make("Lima", 10_000_000)], link)
-    assert '<th scope="col">name</th><th scope="col" class="number">people</th>' in shown
-    assert '<td>&lt;Oslo&gt;</td><td class="number">700000</td>' in shown
+    assert '<th scope="col" dir="auto">name</th><th scope="col" dir="auto" class="number">people</th>' in shown
+    assert '<td dir="auto">&lt;Oslo&gt;</td><td class="number" dir="auto">700000</td>' in shown
     assert 'download="result.csv">Download CSV' in shown
     assert offered == [b"\xef\xbb\xbfname,people\r\n<Oslo>,700000\r\nLima,10000000\r\n"]
 
@@ -329,3 +346,58 @@ def test_empty_zip_download_keeps_its_extension():
         pass
     assert guess_suffix(out.getvalue()) == ".zip"
     assert guess_suffix(out.getvalue()[:4]) == ".bin"
+
+
+def test_a_script_under_optimized_python_shows_help_without_descriptions_and_runs(tmp_path):
+    script = tmp_path / "optimized.py"
+    script.write_text(
+        "import anyface\n"
+        'app = anyface.App(title="Tools")\n'
+        "@app\n"
+        "def shout(text: str):\n"
+        '    """Shout it loud."""\n'
+        "    return text.upper()\n"
+        "app.run()\n",
+        encoding="utf-8",
+    )
+    help_done = subprocess.run(
+        [sys.executable, "-OO", str(script), "--help"], capture_output=True, text=True, timeout=60
+    )
+    assert help_done.returncode == 0, help_done.stderr
+    assert "text" in help_done.stdout and "Shout it loud." not in help_done.stdout
+    run_done = subprocess.run([sys.executable, "-OO", str(script), "hi"], capture_output=True, text=True, timeout=60)
+    assert run_done.returncode == 0, run_done.stderr
+    assert "HI" in run_done.stdout
+
+
+def test_a_script_under_optimized_python_serves_the_web_form(tmp_path):
+    script = tmp_path / "optimized_web.py"
+    script.write_text(
+        "import socket, threading, time, urllib.request, anyface\n"
+        'app = anyface.App(title="Tools")\n'
+        "@app\n"
+        "def shout(text: str):\n"
+        '    """Shout it loud."""\n'
+        "    return text.upper()\n"
+        "probe = socket.socket()\n"
+        "probe.bind(('127.0.0.1', 0))\n"
+        "port = probe.getsockname()[1]\n"
+        "probe.close()\n"
+        "threading.Thread(target=app.run, args=(['--web', '--host', '127.0.0.1', '--port', str(port)],), "
+        "daemon=True).start()\n"
+        "for _ in range(300):\n"
+        "    try:\n"
+        "        with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=5) as response:\n"
+        "            assert response.status == 200\n"
+        "        with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as response:\n"
+        "            page = response.read().decode()\n"
+        "        assert '<form' in page and 'Shout it loud.' not in page\n"
+        "        break\n"
+        "    except OSError:\n"
+        "        time.sleep(0.1)\n"
+        "else:\n"
+        "    raise SystemExit('web form did not start')\n",
+        encoding="utf-8",
+    )
+    done = subprocess.run([sys.executable, "-OO", str(script)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
