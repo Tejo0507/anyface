@@ -66,6 +66,7 @@ def read_rows(rows: range = range(1, 10)) -> list[int]:
 - A range can start below zero, as in `--rows -5:5`.
 - The REST API and MCP take the same text: `{"rows": "1:10"}`.
 - A `range` that a function returns becomes a list of its numbers.
+- A short text can stand for a very long range. Check `len(rows)` before you turn it into a list, above all on a server that others can reach.
 
 ## Function signatures
 

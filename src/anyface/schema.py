@@ -3,7 +3,6 @@ from __future__ import annotations
 import enum
 from typing import Any
 
-from anyface.convert import range_text
 from anyface.errors import ConversionError
 from anyface.output import to_jsonable
 from anyface.params import Param
@@ -125,8 +124,7 @@ def property_schema(param: Param, output: bool = False) -> dict[str, Any]:
     if param.is_secret:
         return schema if output else {**schema, "writeOnly": True}
     if not output and not param.required and (param.default is not None or param.optional):
-        default = param.default
-        schema["default"] = range_text(default) if isinstance(default, range) else to_jsonable(default)
+        schema["default"] = to_jsonable(param.default, as_input=True)
     return schema
 
 
