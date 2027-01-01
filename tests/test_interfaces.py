@@ -1027,8 +1027,9 @@ def test_web_form_remembers_an_unchecked_box():
     def greet(loud: bool = True) -> str:
         return f"loud={loud}"
 
-    page = post_form(WebApp(list(app.specs.values()), "Greet"), "/run/greet", "application/x-www-form-urlencoded", b"")
-    assert "loud=False" in page.body.decode() and " checked" not in page.body.decode()
+    with closing(WebApp(list(app.specs.values()), "Greet")) as web:
+        page = post_form(web, "/run/greet", "application/x-www-form-urlencoded", b"")
+        assert "loud=False" in page.body.decode() and " checked" not in page.body.decode()
 
 
 def test_web_health_endpoint_returns_ok_with_and_without_token():
@@ -1228,62 +1229,61 @@ def test_web_form_shows_the_configured_upload_limit_to_the_browser():
 
 
 def test_web_form_accepts_file_uploads():
-    web = WebApp(list(make_app().specs.values()), "Tools")
-    boundary = "XyZ"
-    body = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="file"; filename="../../notes.txt"\r\n'
-        "Content-Type: text/plain\r\n\r\n"
-        "one\ntwo\nthree\r\n"
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="words"\r\n\r\n'
-        "alpha\nbeta\r\n"
-        f"--{boundary}--\r\n"
-    ).encode()
+    with WebApp(list(make_app().specs.values()), "Tools") as web:
+        boundary = "XyZ"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="../../notes.txt"\r\n'
+            "Content-Type: text/plain\r\n\r\n"
+            "one\ntwo\nthree\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="words"\r\n\r\n'
+            "alpha\nbeta\r\n"
+            f"--{boundary}--\r\n"
+        ).encode()
 
-    response = post_form(web, "/run/line_count", f"multipart/form-data; boundary={boundary}", body)
-    page = response.body.decode()
-    assert "&quot;lines&quot;: 3" in page
-    assert "alpha" in page and "beta" in page
+        response = post_form(web, "/run/line_count", f"multipart/form-data; boundary={boundary}", body)
+        page = response.body.decode()
+        assert "&quot;lines&quot;: 3" in page
+        assert "alpha" in page and "beta" in page
 
-    saved = [path for path in web.upload_dir.rglob("*") if path.is_file()]
-    assert [path.name for path in saved] == ["notes.txt"]
-    web.close()
+        saved = [path for path in web.upload_dir.rglob("*") if path.is_file()]
+        assert [path.name for path in saved] == ["notes.txt"]
     assert not web.upload_dir.exists()
 
 
 def test_web_form_blocks_other_sites_and_foreign_hosts():
-    web = WebApp(list(make_app().specs.values()), "Tools", bind_host="127.0.0.1")
-
-    assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "http://127.0.0.1:8080"}) is None
-    assert web.check_request("POST", {"Host": "localhost:8080"}) is None
-    assert (
-        web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "null", "Sec-Fetch-Site": "same-origin"}) is None
-    )
-    assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "https://evil.example"}).status == 403
-    assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "null"}).status == 403
-    assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Sec-Fetch-Site": "cross-site"}).status == 403
-    assert web.check_request("GET", {"Host": "evil.example:8080"}).status == 400
+    with WebApp(list(make_app().specs.values()), "Tools", bind_host="127.0.0.1") as web:
+        assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "http://127.0.0.1:8080"}) is None
+        assert web.check_request("POST", {"Host": "localhost:8080"}) is None
+        assert (
+            web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "null", "Sec-Fetch-Site": "same-origin"})
+            is None
+        )
+        assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "https://evil.example"}).status == 403
+        assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Origin": "null"}).status == 403
+        assert web.check_request("POST", {"Host": "127.0.0.1:8080", "Sec-Fetch-Site": "cross-site"}).status == 403
+        assert web.check_request("GET", {"Host": "evil.example:8080"}).status == 400
 
 
 TOKEN = "correct-horse-battery-staple"
 
 
 def test_web_form_with_a_token_asks_to_log_in():
-    web = WebApp(list(make_app().specs.values()), "Tools", token=TOKEN)
-    host = {"Host": "localhost:8000"}
+    with WebApp(list(make_app().specs.values()), "Tools", token=TOKEN) as web:
+        host = {"Host": "localhost:8000"}
 
-    assert web.guard("GET", "/", host).headers == (("Location", "/login"),)
-    assert web.guard("POST", "/run/shout", host).status == 401
-    assert web.guard("GET", "/login", host) is None
+        assert web.guard("GET", "/", host).headers == (("Location", "/login"),)
+        assert web.guard("POST", "/run/shout", host).status == 401
+        assert web.guard("GET", "/login", host) is None
 
-    assert web.handle_post("/login", "application/x-www-form-urlencoded", b"token=guess").status == 401
-    logged_in = web.handle_post("/login", "application/x-www-form-urlencoded", f"token={TOKEN}".encode())
-    cookie = dict(logged_in.headers)["Set-Cookie"]
-    assert logged_in.status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie and TOKEN not in cookie
+        assert web.handle_post("/login", "application/x-www-form-urlencoded", b"token=guess").status == 401
+        logged_in = web.handle_post("/login", "application/x-www-form-urlencoded", f"token={TOKEN}".encode())
+        cookie = dict(logged_in.headers)["Set-Cookie"]
+        assert logged_in.status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie and TOKEN not in cookie
 
-    assert web.guard("GET", "/", {**host, "Cookie": cookie.split(";")[0]}) is None
-    assert web.guard("POST", "/run/shout", {**host, "Authorization": f"Bearer {TOKEN}"}) is None
+        assert web.guard("GET", "/", {**host, "Cookie": cookie.split(";")[0]}) is None
+        assert web.guard("POST", "/run/shout", {**host, "Authorization": f"Bearer {TOKEN}"}) is None
 
 
 def test_root_path_prefixes_every_link_and_redirect(capsys):
