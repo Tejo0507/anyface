@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Giving a plain argument as an option, such as `--files a.txt`, now adds that `files` has no option and the value should be written alone.
 - The terminal shows a progress bar when the total is known.
 - `App(version=...)` is the version that MCP clients see.
 - Docstring examples appear in the REST API docs and in MCP tool descriptions.
