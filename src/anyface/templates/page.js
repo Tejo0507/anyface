@@ -234,6 +234,13 @@
     });
   }
 
+  function localizeRecentTimes() {
+    document.querySelectorAll('.recent time[datetime]').forEach(function (element) {
+      var when = new Date(element.getAttribute("datetime"));
+      if (!isNaN(when)) element.textContent = when.toLocaleString();
+    });
+  }
+
   function showChecklistActions() {
     document.querySelectorAll(".checklist-actions").forEach(function (actions) {
       actions.hidden = false;
@@ -351,6 +358,7 @@
     showChecklistActions();
     showTodayButtons();
     setupResetButtons();
+    localizeRecentTimes();
     showImageDimensions();
     var invalid = document.querySelector("[aria-invalid]");
     if (invalid) invalid.focus();
@@ -365,6 +373,7 @@
   showChecklistActions();
   showTodayButtons();
   setupResetButtons();
+    localizeRecentTimes();
   showImageDimensions();
   follow(0);
 })();
