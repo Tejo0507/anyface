@@ -366,3 +366,16 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_duplicate_dict_key_raises_error():
+    def fn(prices: dict[str, int], counts: dict[int, str]):
+        return prices, counts
+
+    params = {p.name: p for p in build_spec(fn).params}
+    with pytest.raises(ConversionError, match="apple"):
+        params["prices"].convert(["apple=1", "apple=2"])
+    with pytest.raises(ConversionError, match="apple"):
+        params["prices"].convert("apple=1\napple=2")
+    with pytest.raises(ConversionError, match="1"):
+        params["counts"].convert(["1=a", "1=b"])
