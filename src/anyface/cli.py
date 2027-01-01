@@ -41,6 +41,14 @@ def option_suggestion(parser: argparse.ArgumentParser, message: str) -> str | No
     if not message.startswith(UNRECOGNIZED_ARGUMENTS):
         return None
     options = [name for action in parser._actions for name in action.option_strings]
+    words = message.removeprefix(UNRECOGNIZED_ARGUMENTS).split()
+    if len(words) == 1 and not words[0].startswith("-"):
+        taking = [action for action in parser._actions if action.option_strings and action.nargs != 0 and "--help" not in action.option_strings and "--version" not in action.option_strings]
+        labels = getattr(parser, "choice_labels", {})
+        fitting = [action for action in taking if words[0] in labels.get(max(action.option_strings, key=len), [])]
+        meant = taking if len(taking) == 1 else fitting
+        if len(meant) == 1:
+            return f"Did you mean {max(meant[0].option_strings, key=len)} {words[0]}?"
     suggestions: list[str] = []
     for word in message.removeprefix(UNRECOGNIZED_ARGUMENTS).split():
         flag = word.split("=", 1)[0]
@@ -61,6 +69,7 @@ class Parser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
         self._negative_number_matcher = STARTS_WITH_MINUS
         self.command_parsers: dict[str, argparse.ArgumentParser] = {}
+        self.choice_labels: dict[str, list[str]] = {}
 
     def _print_message(self, message: str, file: Any = None) -> None:
         try:
@@ -410,6 +419,12 @@ def add_option(parser: Any, flag: str, param: Param, dest: str, required: bool, 
     elif param.kind == "list":
         options["nargs"] = "+" if required else "*"
     parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    shown = param.item if param.kind == "list" and param.item is not None else param
+    if shown.kind == "choice":
+        owner = getattr(parser, "_parser", parser)
+        labels = getattr(owner, "choice_labels", None)
+        if labels is not None:
+            labels[flag] = shown.choice_labels
 
 
 def value_options(param: Param) -> dict[str, Any]:
