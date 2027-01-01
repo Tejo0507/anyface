@@ -64,6 +64,16 @@ class FunctionSpec:
     examples: str = ""
 
     @property
+    def description_with_examples(self) -> str:
+        """The description for /docs and the MCP tools, with the docstring examples in a Markdown code block."""
+        if not self.examples:
+            return self.description
+        # The fence must be longer than any run of backticks inside the example.
+        fence = "`" * max(3, *(len(run) + 1 for run in re.findall(r"`+", self.examples)))
+        block = f"Examples:\n\n{fence}text\n{self.examples}\n{fence}"
+        return f"{self.description}\n\n{block}" if self.description else block
+
+    @property
     def cli_name(self) -> str:
         return self.name.replace("_", "-")
 
