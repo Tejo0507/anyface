@@ -42,6 +42,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- Large web uploads reach the right address even when a parameter is named `action`.
 - The web form answers `PUT`, `DELETE`, `PATCH` and `OPTIONS` with 405 and an `Allow` header, in its own page style, instead of Python's default error page.
 - A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.
 - Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
