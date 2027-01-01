@@ -23,6 +23,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
+- `range` parameters, written as `1:10` or `1:10:2` in every interface. The end is not included, as in Python.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
 - The web form has a Clear form link that brings back the default values.
@@ -35,7 +36,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
 
 ### Fixed
-- A result table with a column that has no name shows a gray "(no name)" heading instead of a blank one, so the column is clear and reads correctly with a screen reader.
+- A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.
+- Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
+- Names such as `maxWidth` and `userID` are split into words in the web form, as in "Max width" and "User ID".
 - A deeply nested result no longer ends in a long `RecursionError` traceback; every interface reports that it is nested too deeply.
 - Ctrl+C stops a command-line function quietly with exit status 130 instead of printing a `KeyboardInterrupt` traceback.
 - In a script with several functions, a mistake in an option shows the usage of that function.

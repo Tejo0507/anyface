@@ -147,29 +147,17 @@ def table_csv(rows: list[dict[Any, Any]]) -> bytes:
     return table_delimited(rows, ",").encode("utf-8-sig")
 
 
-NO_NAME_HEADING = "(no name)"
-
-
-def table_heading_cell(key: Any, numeric: bool) -> str:
-    classes = []
-    if numeric:
-        classes.append("number")
-    if not str(key).strip():
-        # A blank key has no text for a screen reader to read; show a placeholder
-        # with the "no-name" class so it is visibly gray, unlike a column that
-        # is genuinely named "(no name)" (which keeps the normal heading style).
-        classes.append("no-name")
-        shown = NO_NAME_HEADING
-    else:
-        shown = escape(str(key))
-    class_attr = f' class="{" ".join(classes)}"' if classes else ""
-    return f'<th scope="col" dir="auto"{class_attr}>{shown}</th>'
+def table_heading(key: Any, numeric: bool) -> str:
+    named = bool(str(key).strip())
+    classes = " ".join(name for name, used in (("number", numeric), ("no-name", not named)) if used)
+    given = f' class="{classes}"' if classes else ""
+    return f'<th scope="col" dir="auto"{given}>{escape(str(key)) if named else "(no name)"}</th>'
 
 
 def table_block(rows: list[dict[Any, Any]]) -> str:
     keys = list(rows[0])
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
-    head = "".join(table_heading_cell(key, key in numeric) for key in keys)
+    head = "".join(table_heading(key, key in numeric) for key in keys)
     shown = rows[:MAX_TABLE_ROWS]
     body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     if len(rows) > MAX_TABLE_ROWS:

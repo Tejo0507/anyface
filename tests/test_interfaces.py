@@ -16,8 +16,8 @@ from web_helpers import post_form
 
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
-from anyface.forms import FormState, render_inputs
-from anyface.results import file_block, output_block, result_parts, table_block, table_csv, table_delimited, text_block
+from anyface.forms import FormState, render_inputs, title_case
+from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
 
@@ -549,51 +549,20 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
         assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
 
 
-def test_table_block_shows_a_gray_placeholder_for_a_blank_column_name():
-    shown = table_block([{"": 1, "price": 2}])
-
-    # The blank heading is replaced by a visible, gray "(no name)" placeholder.
+@pytest.mark.parametrize("name", ["", "   "])
+def test_a_column_without_a_name_gets_a_gray_heading(name):
+    shown = table_block([{name: 1, "price": 2}])
     assert '<th scope="col" dir="auto" class="number no-name">(no name)</th>' in shown
     assert '<th scope="col" dir="auto" class="number">price</th>' in shown
-    # The copy text (tab-delimited) keeps the empty name unchanged.
-    assert "\tprice\r\n1\t2\r\n" in shown
+    assert f"{name}\tprice\r\n1\t2\r\n</pre>" in shown
+    assert table_csv([{name: 1, "price": 2}]).decode("utf-8-sig") == f"{name},price\r\n1,2\r\n"
+    assert '<th scope="col" dir="auto" class="no-name">(no name)</th>' in table_block([{name: "x"}])
 
 
-def test_table_block_only_spaces_count_as_a_blank_column_name():
-    shown = table_block([{"   ": 1, "price": 2}])
-
-    assert '<th scope="col" dir="auto" class="number no-name">(no name)</th>' in shown
-    assert '<th scope="col" dir="auto" class="number">price</th>' in shown
-
-
-def test_table_block_keeps_a_column_that_is_really_called_no_name_distinct():
-    shown = table_block([{"(no name)": 1, "price": 2}])
-
-    # A column genuinely named "(no name)" gets the normal heading, not the
-    # gray placeholder, so the two cases look different.
-    assert '<th scope="col" dir="auto" class="number">(no name)</th>' in shown
-    assert 'class="no-name"' not in shown
-
-
-def test_table_csv_keeps_the_empty_column_name():
-    assert table_csv([{"": 1, "price": 2}]) == b"\xef\xbb\xbf,price\r\n1,2\r\n"
-
-
-def test_table_csv_keeps_a_column_really_called_no_name():
-    assert table_csv([{"(no name)": 1, "price": 2}]) == b"\xef\xbb\xbf(no name),price\r\n1,2\r\n"
-
-
-def test_web_form_shows_the_gray_placeholder_for_a_blank_column():
-    app = App()
-
-    @app
-    def spreadsheet() -> list[dict]:
-        return [{"": 1, "price": 2}]
-
-    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
-        page = post_form(web, "/run/spreadsheet", "application/x-www-form-urlencoded", b"").body.decode()
-        assert '<th scope="col" dir="auto" class="number no-name">(no name)</th>' in page
-        assert '<th scope="col" dir="auto" class="number">price</th>' in page
+def test_a_column_that_is_really_called_no_name_looks_like_any_other():
+    shown = table_block([{"(no name)": "x"}])
+    assert '<th scope="col" dir="auto">(no name)</th>' in shown
+    assert "no-name" not in shown
 
 
 @pytest.mark.parametrize("extra", [{}, {"scores": [{"score": 8}]}, {"notes.txt": b"hello"}])
@@ -644,24 +613,6 @@ def test_web_dict_tables_use_readable_names_and_escape_headings():
         page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
         assert re.findall(r'<h3 dir="auto">(.*?)</h3>', page) == ["Table 1", "Table 2", "&lt;rows&gt;"]
         assert 'download="Table 1.csv"' in page and 'download="Table 2.csv"' in page
-
-
-def test_web_table_gives_unnamed_columns_a_readable_gray_heading():
-    # Issue #477: a blank column name has no text for a screen reader and looks
-    # like a mistake. Render a gray "(no name)" placeholder that is visibly
-    # different from a column genuinely named "(no name)".
-    unnamed = table_block([{"": "x", "price": 2}])
-    assert '<th scope="col" dir="auto" class="no-name">(no name)</th>' in unnamed
-    assert '<th scope="col" dir="auto" class="number">price</th>' in unnamed
-
-    # A column genuinely named "(no name)" keeps the normal heading style.
-    named = table_block([{"(no name)": "x", "price": 2}])
-    assert '<th scope="col" dir="auto">(no name)</th>' in named
-    assert 'class="no-name"' not in named
-
-    # The CSV and the copied table keep the empty name.
-    assert table_csv([{"": "x", "price": 2}]).decode("utf-8-sig").splitlines()[0] == ",price"
-    assert table_delimited([{"": "x", "price": 2}], "\t").splitlines()[0] == "\tprice"
 
 
 def test_web_dict_records_do_not_call_unrelated_frame_methods():
@@ -1384,6 +1335,45 @@ def test_rest_api_validates_and_runs():
     assert client.post("/shout", json={"text": "hi", "case": "sideways"}).status_code == 422
     assert client.post("/shout", json={"text": "hi"}, headers={"Host": "evil.example"}).status_code == 400
     assert client.post("/shout", content='{"text": "hi"}', headers={"Content-Type": "text/plain"}).status_code == 415
+
+
+def test_rest_api_get_on_function_says_to_use_post_and_names_docs():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    specs = list(make_app().specs.values())
+    api = create_api(specs, "Tools")
+    client = TestClient(api, base_url="http://localhost")
+
+    wrong_method = client.get("/shout")
+    assert wrong_method.status_code == 405
+    assert wrong_method.headers["allow"] == "POST"
+    detail = wrong_method.json()["detail"]
+    assert "POST" in detail and "/docs" in detail
+
+    health = client.post("/health")
+    assert health.status_code == 405
+    assert "GET" in health.headers["allow"]
+    assert health.json() == {"detail": "Method Not Allowed"}
+
+    assert list(api.openapi()["paths"]["/shout"].keys()) == ["post"]
+
+    prefixed = TestClient(api, base_url="http://localhost", root_path="/tools")
+    prefixed_answer = prefixed.get("/tools/shout")
+    assert prefixed_answer.status_code == 405
+    assert prefixed_answer.headers["allow"] == "POST"
+    assert "/tools/docs" in prefixed_answer.json()["detail"]
+
+    with closing(WebApp(specs, "Tools", root_path="/tools")) as web:
+        combined = TestClient(create_combined_app(web, api), base_url="http://localhost", root_path="/tools")
+        combined_answer = combined.get("/tools/api/shout")
+        assert combined_answer.status_code == 405
+        assert combined_answer.headers["allow"] == "POST"
+        assert "/tools/api/docs" in combined_answer.json()["detail"]
 
 
 def test_web_and_api_share_one_port():
@@ -2448,3 +2438,27 @@ def test_web_form_marks_user_text_with_automatic_direction():
     assert '<pre dir="ltr">greet --name=مرحبا</pre>' in page
     assert "unicode-bidi: plaintext" in page
     assert "text-align: start" in page
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("max_width", "Max width"),
+        ("maxWidth", "Max width"),
+        ("userID", "User ID"),
+        ("userIDs", "User ids"),
+        ("parseHTMLPage", "Parse HTML page"),
+        ("maxWidth2", "Max width2"),
+        ("width2Max", "Width2 max"),
+        ("sha256", "Sha256"),
+        ("mp3_file", "Mp3 file"),
+        ("API_KEY", "Api key"),
+        ("H2O", "H2O"),
+        ("URL", "URL"),
+        ("x", "X"),
+        ("größeMax", "Größe max"),
+        ("名前", "名前"),
+    ],
+)
+def test_title_case_splits_camel_case_names_into_words(name, label):
+    assert title_case(name) == label
