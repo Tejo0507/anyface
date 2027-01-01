@@ -122,7 +122,8 @@ def split_target(target: str) -> tuple[str, list[str]]:
     if target.endswith(".py") or ":" not in target:
         return target, []
     source, _, names = target.rpartition(":")
-    return source, [name.strip() for name in names.split(",") if name.strip()]
+    unique = dict.fromkeys(name.strip() for name in names.split(",") if name.strip())
+    return source, list(unique)
 
 
 def load(source: str) -> ModuleType:
