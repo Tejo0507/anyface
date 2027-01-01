@@ -54,7 +54,16 @@ jobs:
         run: sudo apt-get install -y zsh fish
       - run: pip install -e ".[dev]"
       - if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
-        run: pip install pandas && pytest -q -n auto --cov=anyface --cov-report=term-missing
+        run: |
+          set -o pipefail
+          pytest -q -n auto --cov=anyface --cov-report=term-missing --durations=10 | tee pytest-durations.txt
+          {
+            echo '## Slowest tests'
+            echo
+            echo '```'
+            awk '/slowest 10 durations/{flag=1;next} flag && /^[0-9]+\.[0-9]+s /{print} flag && !/^[0-9]+\.[0-9]+s /{exit}' pytest-durations.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.13'
         run: pytest -q -n auto
 
