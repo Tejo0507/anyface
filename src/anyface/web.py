@@ -291,7 +291,13 @@ class WebApp:
         return None
 
     def handle_get(self, path: str, cookies: str = "") -> Response:
+        _, sep, query = path.partition("?")
         path = self.local_path(path)
+        if path != "/" and path.endswith("/"):
+            target = "/" + path.strip("/")
+            if sep:
+                target = f"{target}?{query}"
+            return redirect(self.root + target)
         if path == "/health":
             return Response(200, b'{"status": "ok"}', content_type="application/json")
         if path == "/login":
