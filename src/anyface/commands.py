@@ -22,13 +22,17 @@ def cli_command(
     options: list[str] = []
     positionals: list[str] = []
     ends_with_list = False
-    for param, flag, value, positional in command_inputs(spec, values):
+    from anyface.cli import negative_flag
+
+    inputs = list(command_inputs(spec, values))
+    taken_flags = {flag for _, flag, _, positional in inputs if not positional}
+    for param, flag, value, positional in inputs:
         if value is None and param.default is None:
             continue
         if not param.required and same_value(value, param.default):
             continue
         if param.kind == "bool" and value is not None:
-            options.append(flag if value else "--no-" + flag[2:])
+            options.append(flag if value else negative_flag(flag, taken_flags))
             ends_with_list = False
             continue
         words = value_words(param, value)

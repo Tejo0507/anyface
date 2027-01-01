@@ -2204,6 +2204,16 @@ def test_bool_parameter_whose_name_starts_with_no(capsys):
         app.run(args)
         assert capsys.readouterr().out == expected + "\n", args
 
+    # Required no_color also accepts --no-no-color on its own.
+    req_app = App()
+
+    @req_app
+    def show_req(no_color: bool) -> bool:
+        return no_color
+
+    req_app.run(["--no-no-color"])
+    assert capsys.readouterr().out == "False\n"
+
     # The command the web form shows for a checked box gives the same result when run.
     with closing(WebApp(list(app.specs.values()), "Tools", command=["python", "app.py"])) as web:
         page = post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"no_color=on").body.decode()

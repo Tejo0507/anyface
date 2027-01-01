@@ -45,19 +45,27 @@ def completion_script(
 def command_words(spec: FunctionSpec) -> Words:
     words = Words()
     positional = positional_names(spec.params)
+    taken_flags = {
+        flag
+        for param in spec.params
+        if param.name not in positional
+        for flag, _ in option_params(param)
+    }
     for param in spec.params:
         if param.name in positional:
             words.positional.extend(choice_words(param))
             continue
         for flag, item in option_params(param):
-            add_option(words, item, flag)
+            add_option(words, item, flag, taken_flags)
     return words
 
 
-def add_option(words: Words, param: Param, flag: str) -> None:
+def add_option(words: Words, param: Param, flag: str, taken_flags: set[str] | frozenset[str] = frozenset()) -> None:
     words.options.append(flag)
     if param.kind == "bool":
-        words.options.append("--no-" + flag[2:])
+        from anyface.cli import negative_flag
+
+        words.options.append(negative_flag(flag, taken_flags))
     elif choice_words(param):
         words.values[flag] = choice_words(param)
 
