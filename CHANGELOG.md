@@ -32,6 +32,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
 
 ### Fixed
+- Stopping a CLI function with Ctrl+C no longer prints a `KeyboardInterrupt` traceback; the tool exits with code 130.
 - In a script with several functions, a mistake in an option shows the usage of that function.
 - A percent sign in a function's description is shown once in `--help`, not twice.
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.

@@ -111,23 +111,26 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     if errors:
         positional = positional_names(spec.params)
         command_parser.error("; ".join(format_error(spec, error, positional) for error in errors))
-    if spec.streams:
-        return stream_to_stdout(spec, values)
-
     try:
-        with progress_reporter(spec) as progress:
-            result = spec.call(values, progress)
-    except TypeError as error:
-        explain(spec, values, error)
-        raise
-    contents = buffer_contents(result)
-    if isinstance(contents, (bytes, bytearray)):
-        write_bytes(bytes(contents))
+        if spec.streams:
+            return stream_to_stdout(spec, values)
+
+        try:
+            with progress_reporter(spec) as progress:
+                result = spec.call(values, progress)
+        except TypeError as error:
+            explain(spec, values, error)
+            raise
+        contents = buffer_contents(result)
+        if isinstance(contents, (bytes, bytearray)):
+            write_bytes(bytes(contents))
+            return result
+        text = to_text(result)
+        if text is not None:
+            write_line(text)
         return result
-    text = to_text(result)
-    if text is not None:
-        write_line(text)
-    return result
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 
 def explain(spec: FunctionSpec, values: dict[str, Any], error: TypeError) -> None:
