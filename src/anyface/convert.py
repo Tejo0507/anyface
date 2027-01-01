@@ -28,8 +28,8 @@ ISO_DURATION = re.compile(
 )
 WORD_DURATION = re.compile(
     r"^(?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])"
-    r"(?:\s*,?\s+|\s*,\s*|$))+$",
-    re.IGNORECASE,
+    r"\s*(?:,\s*)?)+$",
+    re.IGNORECASE | re.ASCII,
 )
 DURATION_UNITS = {
     "d": "days", "day": "days", "days": "days",
@@ -164,12 +164,10 @@ def to_timedelta(value: Any) -> timedelta:
                 seconds=parts.get("s", 0),
             )
         elif WORD_DURATION.match(body):
-            totals = {"days": 0.0, "hours": 0.0, "minutes": 0.0, "seconds": 0.0}
-            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", body, re.IGNORECASE):
-                totals[DURATION_UNITS[unit.lower()]] += float(amount)
-            duration = timedelta(
-                days=totals["days"], hours=totals["hours"], minutes=totals["minutes"], seconds=totals["seconds"]
-            )
+            totals = dict.fromkeys(DURATION_UNITS.values(), 0.0)
+            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", body.lower()):
+                totals[DURATION_UNITS[unit]] += float(amount)
+            duration = timedelta(**totals)
         else:
             duration = timedelta(seconds=float(body))
         return -duration if negative else duration
