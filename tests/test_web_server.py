@@ -355,3 +355,35 @@ def test_recent_runs_are_newest_first_and_disappear_when_evicted(monkeypatch):
             web.handle_post("/run/ping", FORM, b"")
         assert b"Recent runs" not in web.handle_get("/", owner).body
         assert web.handle_get(links[-1]).status == 404
+
+
+def test_unsupported_http_methods_return_405_with_allow_header():
+    import http.client
+    import threading
+
+    def ping() -> str:
+        return "ok"
+
+    server = web_server(web_app(ping), "127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        for method in ("PUT", "DELETE", "PATCH", "OPTIONS"):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request(method, "/")
+            res = conn.getresponse()
+            res.read()
+            assert res.status == 405
+            assert res.getheader("Allow") == "GET, HEAD, POST"
+            conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/health")
+        res = conn.getresponse()
+        res.read()
+        assert res.status == 200
+        conn.close()
+    finally:
+        server.shutdown()
+        server.server_close()

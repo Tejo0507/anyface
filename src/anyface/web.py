@@ -641,6 +641,23 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             if refused is not None or response.status in UNREAD_STATUSES:
                 self.discard_rest()
 
+        def method_not_allowed(self) -> None:
+            page = message_page(405, "Method not allowed", "Use GET, HEAD, or POST.")
+            response = Response(
+                405,
+                page.body,
+                headers=(*page.headers, ("Allow", "GET, HEAD, POST")),
+                content_type=page.content_type,
+            )
+            self.reply(response)
+            if self.headers.get("Content-Length") or self.headers.get("Transfer-Encoding"):
+                self.discard_rest()
+
+        do_PUT = method_not_allowed
+        do_DELETE = method_not_allowed
+        do_PATCH = method_not_allowed
+        do_OPTIONS = method_not_allowed
+
         def discard_rest(self) -> None:
             self.close_connection = True
             deadline = time.monotonic() + DISCARD_SECONDS
