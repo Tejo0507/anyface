@@ -283,6 +283,8 @@ def text_block(value: Any) -> str:
     swatch = color_swatch(text)
     hint = unreadable_hint(value)
     note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""
+    if isinstance(value, (list, tuple)) and len(value) > 10 and table_rows(value) is None:
+        note += f'<p class="table-note" dir="auto">{len(value)} items.</p>'
     return (output_block(text, f"{swatch}{escape(text)}") if swatch else output_block(text)) + note
 
 
