@@ -366,3 +366,21 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_invalid_choice_default_warns_and_does_not_select_first_option():
+    from anyface.forms import render_select
+
+    def paint(color: Literal["red", "blue"] = "green") -> str:
+        return color
+
+    with pytest.warns(UserWarning, match="color.*'green'.*'red'.*'blue'"):
+        spec = build_spec(paint)
+    html = render_select(spec.params[0], "green", 'name="color"', "")
+    assert "Choose one" in html
+
+    def pick(color: Color = "green") -> Color:  # type: ignore[assignment]
+        return color
+
+    with pytest.warns(UserWarning, match="color.*'green'"):
+        build_spec(pick)
