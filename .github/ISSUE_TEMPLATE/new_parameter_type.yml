@@ -1,0 +1,33 @@
+name: New parameter type
+description: Ask for one more type as a parameter
+labels: [enhancement]
+body:
+  - type: input
+    id: type
+    attributes:
+      label: Which type?
+      description: The type as you would write it in a function, such as `datetime.date` or `list[Path]`.
+      placeholder: "e.g. decimal.Decimal"
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example function
+      description: A small function that takes a parameter of this type.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: How would the value look as text?
+      description: What people would type on the command line or send as text in the REST API, and what a wrong value should say.
+      placeholder: "e.g. 2026-12-08"
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: What does the error say today?
+      description: Paste the message you get now when you try it.
