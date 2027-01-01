@@ -341,7 +341,6 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
 
 
 def decimal_keyboard(param: Param) -> bool:
-    """Use the decimal keypad only when the parameter cannot accept negative values."""
     if param.limits is None:
         return False
     lower = param.limits.ge if param.limits.ge is not None else param.limits.gt
