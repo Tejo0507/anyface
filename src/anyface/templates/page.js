@@ -26,6 +26,20 @@
     upload(form, button);
   });
 
+  function updateListCount(box) {
+    var count = box.closest(".field").querySelector(".list-count");
+    if (!count) return;
+    var items = box.value.split(String.fromCharCode(10))
+.filter(function (line) { return line.trim(); }).length;
+    count.textContent = items + (items === 1 ? " item" : " items");
+    count.hidden = false;
+  }
+
+  document.querySelectorAll("textarea[data-list-count]").forEach(function (box) {
+    updateListCount(box);
+    box.addEventListener("input", function () { updateListCount(box); });
+  });
+
   function selectedBytes(form) {
     var total = 0;
     form.querySelectorAll('input[type="file"]').forEach(function (field) {

@@ -316,9 +316,11 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         usual = json_hint(param) if as_json else LIST_HINT if param.kind == "list" else DICT_HINT
         hint = param.input.placeholder or usual
         css = ' class="code"' if as_json else ""
+        count = ' data-list-count' if param.kind == "list" and not as_json else ""
+        note = '<span class="list-count" role="status" aria-live="polite" hidden></span>' if count else ""
         return (
-            f'<textarea dir="auto" {attributes} placeholder="{escape(hint)}"{css}{required}>'
-            f"{textarea_body(text)}</textarea>"
+            f'<textarea dir="auto" {attributes} placeholder="{escape(hint)}"{css}{count}{required}>'
+            f"{textarea_body(text)}</textarea>{note}"
         )
 
     limits = limit_attributes(param)
