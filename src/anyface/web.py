@@ -479,7 +479,7 @@ class WebApp:
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
             f' enctype="multipart/form-data" data-max-bytes="{self.max_body}"'
             f' data-max-mb="{self.max_body / MEGABYTE:g}">'
-            f"{render_inputs(spec, state or FormState())}{alert}"
+            f"{error_summary(state)}{render_inputs(spec, state or FormState())}{alert}"
             '<button type="submit" data-busy="Running...">Run</button>'
             '<span class="upload-status" role="status"></span>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
@@ -546,6 +546,16 @@ class WebApp:
         content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
         disposition = f"attachment; filename*=UTF-8''{quote(name)}"
         return Response(200, b"", content_type, (("Content-Disposition", disposition),), file)
+
+
+def error_summary(state: FormState | None) -> str:
+    if state is None or len(state.errors) < 2:
+        return ""
+    items = "".join(
+        f'<li><a href="#{escape(quote(name))}">{escape(title_case(name.rsplit(".", 1)[-1]))}: {escape(message)}</a></li>'
+        for name, message in state.errors.items()
+    )
+    return f'<div class="error-summary" role="alert"><p>There are {len(state.errors)} mistakes:</p><ul>{items}</ul></div>'
 
 
 def holds_file(param: Param, value: Any) -> bool:
