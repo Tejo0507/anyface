@@ -19,7 +19,7 @@ from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clea
 from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable
 from anyface.params import Param
 from anyface.progress import RunCancelled
-from anyface.schema import input_schema, read_arguments, result_schema
+from anyface.schema import input_schema, read_arguments, result_schema, unknown_parameter
 from anyface.security import is_local, is_same_origin, is_trusted_host, tokens_match, trusted_hosts, warn_if_public
 from anyface.server import RunningServer, bind_socket, start_uvicorn
 from anyface.spec import FunctionSpec
@@ -56,6 +56,7 @@ def create_api(
     max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
     allowed_hosts: Sequence[str] = (),
     allow_server_paths: bool = False,
+    version: str | None = None,
 ) -> Any:
     try:
         from fastapi import Depends, FastAPI
@@ -67,7 +68,7 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title)
+    api: Any = FastAPI(title=title, version=version) if version else FastAPI(title=title)
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 
@@ -88,6 +89,19 @@ def create_api(
     api.get("/", include_in_schema=False)(home)
     api.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)(health)
 
+    function_paths = {f"/{spec.name}" for spec in specs}
+
+    async def method_not_allowed(request: Any, error: Any) -> JSONResponse:
+        root, local = route_path(request)
+        detail = (
+            f"Use POST with JSON to call this function. See {root}/docs to try it."
+            if local in function_paths
+            else getattr(error, "detail", "Method Not Allowed")
+        )
+        return JSONResponse({"detail": detail}, 405, headers=getattr(error, "headers", None))
+
+    api.add_exception_handler(405, method_not_allowed)
+
     dependencies = [Depends(token_check(token))] if token else []
     shared = runner or Runner()
     limits = RequestLimits(max_body, allow_server_paths or is_local(bind_host))
@@ -95,6 +109,13 @@ def create_api(
         add_route(api, spec, shared, is_local(bind_host), dependencies, limits)
     add_schemas(api, specs)
     return api
+
+
+def route_path(request: Any) -> tuple[str, str]:
+    root = str(request.scope.get("root_path", "")).rstrip("/")
+    path = str(request.scope.get("path", ""))
+    local = path[len(root) :] if root and path.startswith(f"{root}/") else path
+    return root, local
 
 
 class RequestGuard:
@@ -185,7 +206,7 @@ def add_route(
         name=spec.name,
         operation_id=spec.name,
         summary=spec.summary or None,
-        description=spec.description or None,
+        description=spec.description_with_examples or None,
         dependencies=dependencies,
         response_model=None,
         responses=describe_responses(spec, bool(dependencies)),
@@ -213,7 +234,7 @@ async def read_request(request: Any, spec: FunctionSpec, folder: Folder, limits:
         if body and not is_json:
             raise Rejected(415, "Send the arguments as JSON, with 'Content-Type: application/json'.")
         try:
-            given = read_json(body) if body else {}
+            given = read_json(body, unique_keys=True) if body else {}
         except ValueError as error:
             raise Rejected(422, [{"type": "json_invalid", "loc": ["body"], "msg": str(error)}]) from None
         values, errors = read_arguments(spec, given)
@@ -244,7 +265,7 @@ def read_form(
     params = {param.name: param for param in spec.params}
     values: dict[str, Any] = {}
     unknown = [name for name in [*fields, *files] if name not in params]
-    errors = [ConversionError(f"{spec.name}() has no parameter with this name", (name,)) for name in unknown]
+    errors = [ConversionError(unknown_parameter(spec, name), (name,)) for name in unknown]
     for name, param in params.items():
         if name not in fields and name not in files:
             if param.required:
@@ -539,6 +560,7 @@ def api_from(specs: list[FunctionSpec], title: str, options: ServerOptions, runn
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        version=options.version,
     )
 
 
