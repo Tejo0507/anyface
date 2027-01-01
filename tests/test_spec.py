@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from anyface.convert import pick_choice
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -369,12 +370,7 @@ def test_lists_of_choices_and_dates():
 
 
 def test_choice_case_insensitive_enum_literal_and_ambiguous():
-    import enum
-    from typing import Literal
-    import pytest
-    from anyface.convert import pick_choice
-
-    class Mood(enum.Enum):
+    class Mood(Enum):
         HAPPY_DAY = "happy"
         SAD = "sad"
 
@@ -385,3 +381,12 @@ def test_choice_case_insensitive_enum_literal_and_ambiguous():
     assert pick_choice("A", ("a", "A")) == "A"
     with pytest.raises(ValueError, match="is not one of"):
         pick_choice("Ab", ("ab", "AB"))
+
+
+def test_union_choice_or_str_preserves_user_text_case():
+    def fn(mode: Literal["auto"] | str = "auto") -> str:
+        return mode
+
+    param = build_spec(fn).params[0]
+    assert param.convert("auto") == "auto"
+    assert param.convert("Auto") == "Auto"
