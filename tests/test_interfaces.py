@@ -14,6 +14,7 @@ import pytest
 from web_helpers import post_form
 
 from anyface import App, Limits, register_type
+from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs
 from anyface.results import file_block, output_block, text_block
 from anyface.web import WebApp
@@ -173,6 +174,14 @@ def test_cli_suggests_the_closest_choice(capsys):
     err = capsys.readouterr().err
     assert "--style: 'zzzz' is not one of: short, long, bright\n" in err
     assert "Did you mean" not in err
+
+
+def test_a_very_long_name_is_not_compared(monkeypatch):
+    def compare(*args, **options):
+        raise AssertionError("compared")
+
+    monkeypatch.setattr("anyface.convert.difflib.get_close_matches", compare)
+    assert closest_name("x" * 1_000_000, ["short"]) is None
 
 
 def test_cli_suggests_the_closest_server_option(capsys):

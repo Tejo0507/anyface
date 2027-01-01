@@ -29,6 +29,7 @@ ISO_DURATION = re.compile(
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
 EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
 MAX_EXPONENT = 1000
+LONGEST_NAME = 200
 MAX_SHOWN = 80
 
 
@@ -348,6 +349,8 @@ def pick_choice(value: Any, choices: Sequence[Any]) -> Any:
 
 
 def closest_name(name: str, names: Sequence[str]) -> str | None:
+    if len(name) > LONGEST_NAME:
+        return None
     matches = difflib.get_close_matches(name, names, n=1)
     return matches[0] if matches else None
 
