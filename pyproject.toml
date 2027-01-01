@@ -70,6 +70,7 @@ include = ["src/anyface", "tests", "examples", "README.md", "LICENSE", "CHANGELO
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 300
 
 [tool.mypy]
 files = ["src"]

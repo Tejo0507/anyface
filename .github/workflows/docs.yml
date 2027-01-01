@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -27,6 +28,7 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       pages: write
       id-token: write
@@ -41,6 +43,7 @@ jobs:
   # so the guides can't fall out of step with anyface.
   guides:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       ANYFACE_TOKEN: a-token-only-used-in-this-check
     steps:
