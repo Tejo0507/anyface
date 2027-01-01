@@ -4,7 +4,15 @@ import inspect
 import re
 import textwrap
 
-PARAM_SECTIONS = {"args", "arguments", "parameters", "params"}
+PARAM_SECTIONS = {
+    "args",
+    "arguments",
+    "keyword args",
+    "keyword arguments",
+    "other parameters",
+    "parameters",
+    "params",
+}
 OTHER_SECTIONS = {
     "attributes",
     "example",
