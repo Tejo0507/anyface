@@ -7,6 +7,9 @@ from uuid import UUID
 
 import pytest
 
+from anyface.cli import describe
+from anyface.limits import Limits
+from anyface.params import Param
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -369,10 +372,6 @@ def test_lists_of_choices_and_dates():
 
 
 def test_help_combines_limit_and_default_in_one_brackets():
-    from anyface.cli import describe
-    from anyface.limits import Limits
-    from anyface.params import Param
-
     both = Param("n", "float", float, default=0.2, limits=Limits(ge=0.1, le=0.5))
     assert describe(both) == "(0.1 to 0.5, default: 0.2)"
 
