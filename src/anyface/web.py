@@ -298,7 +298,7 @@ class WebApp:
             return login_page(root=self.root) if self.token else redirect(self.root + "/")
         if path == "/":
             return (
-                self.index_page()
+                self.index_page(self.browser_id(cookies))
                 if len(self.specs) > 1
                 else self.form_page(next(iter(self.specs.values())), browser=self.browser_id(cookies))
             )
@@ -525,7 +525,7 @@ class WebApp:
         refresh = f'<noscript><meta http-equiv="refresh" content="{REFRESH_SECONDS}"></noscript>'
         return self.page(self.tab_title(name), body, head=refresh)
 
-    def index_page(self) -> Response:
+    def index_page(self, browser: str | None = None) -> Response:
         links = "".join(
             f'<a href="{escape(self.root)}/run/{quote(spec.name)}">'
             f'{escape(title_case(spec.name))}<span dir="auto">{escape(spec.summary)}</span></a>'
@@ -534,9 +534,12 @@ class WebApp:
         intro = f'<p class="description" dir="auto">{linked_text(self.description)}</p>' if self.description else ""
         body = (
             f'<h1 dir="auto">{escape(self.title)}</h1>{intro}'
-            f'<nav class="card functions" aria-label="Functions">{links}</nav>'
+            f'<nav class="card functions" aria-label="Functions">{links}</nav>{self.recent_runs(browser)}'
         )
-        return self.page(self.title, body)
+        response = self.page(self.title, body)
+        if browser:
+            response.headers += (("Cache-Control", "private, no-store"),)
+        return response
 
     def download(self, token: str) -> Response:
         download = self.downloads.get(token)
