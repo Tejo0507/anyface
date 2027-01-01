@@ -137,7 +137,14 @@ def test_completion_offers_version_only_when_the_app_has_one(tmp_path, capsys):
         tool().run(["--completion", shell], prog="tool.py")
         assert "--version" not in capsys.readouterr().out, shell
 
-    # A function parameter called version is offered once, not twice.
+    @app
+    def release(version: str = "1"):
+        pass
+
+    for shell in ("bash", "zsh", "fish", "powershell"):
+        app.run(["--completion", shell], prog="tool.py")
+        assert capsys.readouterr().out.count("--version") == 2, shell
+
     single = App(version="2.1")
 
     @single
