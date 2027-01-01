@@ -464,7 +464,7 @@ class WebApp:
         browser: str | None = None,
         notice: str = "",
     ) -> Response:
-        back = back_header(self.root) if len(self.specs) > 1 else ""
+        back = back_header(self.root, self.specs, spec.name) if len(self.specs) > 1 else ""
         description = (
             f'<p class="description" dir="auto">{linked_text(spec.description)}</p>' if spec.description else ""
         )
@@ -511,7 +511,7 @@ class WebApp:
             done, total, message = run.progress
             bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else bar
             status = progress_text(done, total, message)
-        back = back_header(self.root) if len(self.specs) > 1 else ""
+        back = back_header(self.root, self.specs, spec.name) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
         limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
         stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
@@ -583,8 +583,21 @@ def message_page(status: int, title: str, message: str) -> Response:
     return page(title, f'<h1 dir="auto">{escape(title)}</h1><p>{escape(message)}</p>', status=status)
 
 
-def back_header(root: str) -> str:
-    return f'<header><a href="{escape(root)}/">&larr; All functions</a></header>'
+def back_header(root: str, specs: Sequence[Any] = (), current: str = "") -> str:
+    menu = ""
+    if len(specs) > 1:
+        links = "".join(
+            f'<li><a href="{escape(root)}/run/{quote(spec.name)}"'
+            + (' aria-current="page"' if spec.name == current else "")
+            + f'>{escape(title_case(spec.name))}</a></li>'
+            for spec in specs
+        )
+        menu = f'<details class="function-menu"><summary>Other functions</summary><ul>{links}</ul></details>'
+    return f'<header><a href="{escape(root)}/">&larr; All functions</a>{menu}</header>'
+
+
+
+    
 
 
 def login_page(error: str = "", status: int = 200, root: str = "") -> Response:
