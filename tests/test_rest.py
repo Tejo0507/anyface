@@ -183,3 +183,69 @@ def test_any_parameter_name_reaches_the_function(name):
     space: dict = {}
     exec(f"def tool({name}: int = 1) -> int:\n    return {name}", space)
     assert client_for(space["tool"]).post("/tool", json={name: 5}).json() == {"result": 5}
+
+
+def test_the_openapi_page_shows_the_app_version():
+    document = client_for(size, version="2.1").get("/openapi.json").json()
+    assert document["info"] == {"title": "Tool", "version": "2.1"}
+
+
+@pytest.mark.parametrize("options", [{}, {"version": ""}])
+def test_without_an_app_version_the_openapi_page_keeps_its_default(options):
+    info = client_for(size, **options).get("/openapi.json").json()["info"]
+    assert info["title"] == "Tool"
+    assert isinstance(info["version"], str) and info["version"]
+
+
+def test_a_misspelled_field_gets_a_suggestion_only_when_one_is_close():
+    def resize(width: int = 10) -> int:
+        return width
+
+    client = client_for(resize)
+    close = client.post("/resize", json={"widht": 20})
+    assert close.status_code == 422
+    assert close.json()["detail"][0]["msg"].endswith("did you mean 'width'?")
+    far = client.post("/resize", json={"zzzzzz": 20})
+    assert far.status_code == 422
+    assert far.json()["detail"][0]["msg"] == "resize() has no parameter with this name"
+
+
+def test_a_non_utf8_body_is_refused_with_a_helpful_422():
+    def greet(name: str = "") -> str:
+        return "Hi " + name
+
+    response = client_for(greet).post(
+        "/greet",
+        content='{"name": "René"}'.encode("cp1252"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"][0]
+    assert detail["type"] == "json_invalid"
+    assert "UTF-8" in detail["msg"]
+    assert "codec" not in detail["msg"]
+
+
+def test_repeated_json_names_are_refused_with_422_naming_the_field():
+    from anyface import App
+
+    app = App()
+
+    @app
+    def echo(note: dict, text: str = "") -> dict:
+        return {"note": note, "text": text}
+
+    client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
+    headers = {"Content-Type": "application/json"}
+
+    top = client.post("/echo", content=b'{"text": "first", "text": "second"}', headers=headers)
+    assert top.status_code == 422
+    assert "'text'" in top.json()["detail"][0]["msg"]
+
+    nested = client.post("/echo", content=b'{"note": {"a": 1, "a": 2}}', headers=headers)
+    assert nested.status_code == 422
+    assert "'a'" in nested.json()["detail"][0]["msg"]
+
+    normal = client.post("/echo", content=b'{"note": {"a": 1}, "text": "ok"}', headers=headers)
+    assert normal.status_code == 200
+    assert normal.json() == {"result": {"note": {"a": 1}, "text": "ok"}}
