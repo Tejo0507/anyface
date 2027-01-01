@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A long checkbox list in the web form shows how many boxes are ticked, such as `3 of 20`.
 - Web addresses in descriptions and help texts are links in the web form.
 - Result tables in the web form can be copied as Markdown.
 - The browser tab shows the name of the function and of the tool.
