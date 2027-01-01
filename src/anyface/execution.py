@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import contextlib
 import contextvars
 import inspect
@@ -19,6 +20,32 @@ if TYPE_CHECKING:
 
 DEFAULT_MAX_RUNS = 64
 HIDDEN_ERROR = "The function raised an error."
+
+
+_input_lock = threading.Lock()
+_input_users = 0
+_real_input: Any = None
+
+
+def _blocked_input(prompt: Any = "") -> str:
+    raise RuntimeError("The function asked with input(), which can't be answered here. Use a parameter instead of input().")
+
+
+@contextlib.contextmanager
+def blocked_input() -> Iterator[None]:
+    global _input_users, _real_input
+    with _input_lock:
+        if _input_users == 0:
+            _real_input = builtins.input
+            builtins.input = _blocked_input
+        _input_users += 1
+    try:
+        yield
+    finally:
+        with _input_lock:
+            _input_users -= 1
+            if _input_users == 0:
+                builtins.input = _real_input
 
 
 class TooManyRuns(RuntimeError):
@@ -202,6 +229,10 @@ class Run:
             self.on_progress(done, total, message)
 
     def work(self) -> None:
+        with blocked_input():
+            self._work()
+
+    def _work(self) -> None:
         try:
             result = self.collect() if self.spec.streams else self.execution.call()
             self.settle("done", self.render(result) if self.render is not None else result)
