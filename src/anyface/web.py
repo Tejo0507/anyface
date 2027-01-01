@@ -390,7 +390,7 @@ class WebApp:
         with self.jobs_lock:
             if job.result_html is None:
                 job.result_html = self.render_result(job)
-        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html, browser=browser)
+        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html, browser=browser, current_run=job.token)
 
     def render_result(self, job: Job) -> str:
         run = job.run
@@ -439,7 +439,7 @@ class WebApp:
             return ""
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
-    def recent_runs(self, browser: str | None) -> str:
+    def recent_runs(self, browser: str | None, current: str = "") -> str:
         if not browser:
             return ""
         with self.jobs_lock:
@@ -450,8 +450,9 @@ class WebApp:
         for job in recent:
             status = {"done": "Succeeded", "running": "Running"}.get(job.run.state, "Failed")
             name = escape(title_case(job.spec.name))
+            here = ' aria-current="page"' if job.token == current else ""
             items.append(
-                f'<li><a href="{escape(self.root)}/jobs/{job.token}">{name}</a> · {job.started_at} · {status}</li>'
+                f'<li><a href="{escape(self.root)}/jobs/{job.token}"{here}>{name}</a> · {job.started_at} · {status}</li>'
             )
         return '<section class="card recent"><h2>Recent runs</h2><ol>' + "".join(items) + "</ol></section>"
 
@@ -463,6 +464,7 @@ class WebApp:
         *,
         browser: str | None = None,
         notice: str = "",
+        current_run: str = "",
     ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
         description = (
@@ -483,7 +485,7 @@ class WebApp:
             '<button type="submit" data-busy="Running...">Run</button>'
             '<span class="upload-status" role="status"></span>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
-            f"{examples}{result_html}{self.recent_runs(browser)}<script>{PAGE_SCRIPT}</script>"
+            f"{examples}{result_html}{self.recent_runs(browser, current_run)}<script>{PAGE_SCRIPT}</script>"
         )
         response = self.page(self.tab_title(title_case(spec.name)), body)
         if browser:
