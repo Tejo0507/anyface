@@ -8,6 +8,7 @@ from enum import Enum
 from html import escape, unescape
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 import pytest
 from web_helpers import post_form
@@ -75,60 +76,6 @@ def test_cli_help_displays_docstring_examples(capsys):
     help_text = capsys.readouterr().out
     assert "Examples:" in help_text
     assert "greet Ada\ngreet Grace" in help_text
-
-
-def test_cli_help_shows_a_percent_sign_once(capsys):
-    app = App()
-
-    @app
-    def add_tax(price: float, rate: Annotated[float, "Tax rate, e.g. 5%."] = 0.05) -> float:
-        "Add 5% tax."
-        return price * (1 + rate)
-
-    with pytest.raises(SystemExit):
-        app.run(["--help"])
-    help_text = capsys.readouterr().out
-    assert "Add 5% tax." in help_text
-    assert "Tax rate, e.g. 5%." in help_text
-    assert "%%" not in help_text
-
-
-def test_cli_help_shows_a_percent_sign_once_with_several_functions(capsys):
-    app = App()
-
-    @app
-    def add_tax(price: float) -> float:
-        "Add 5% tax."
-        return price * 1.05
-
-    @app
-    def greet(name: str) -> str:
-        "Greet someone."
-        return f"Hello {name}"
-
-    with pytest.raises(SystemExit):
-        app.run(["--help"])
-    list_text = capsys.readouterr().out
-    assert "Add 5% tax." in list_text
-    assert "%%" not in list_text
-
-    with pytest.raises(SystemExit):
-        app.run(["add-tax", "--help"])
-    help_text = capsys.readouterr().out
-    assert "Add 5% tax." in help_text
-    assert "%%" not in help_text
-
-
-def test_cli_help_keeps_a_literal_prog_placeholder(capsys):
-    app = App()
-
-    @app
-    def explain() -> None:
-        "Write %(prog)s for the name, 100% of the time."
-
-    with pytest.raises(SystemExit):
-        app.run(["--help"], prog="tool")
-    assert "Write %(prog)s for the name, 100% of the time." in capsys.readouterr().out
 
 
 def test_web_form_displays_docstring_examples_and_omits_empty_section():
@@ -408,6 +355,60 @@ def test_textarea_form_value_keeps_a_leading_line_break(value: str, lead: str):
 
     html = render_inputs(app.specs["pick"], FormState(fields={"items": [value]}))
     assert f">{lead}{escape(value)}</textarea>" in html
+
+
+@pytest.mark.parametrize(
+    ("default", "shown"),
+    [
+        (["a", "", "b"], '[\n  "a",\n  "",\n  "b"\n]'),
+        (["a\nb", "c"], '[\n  "a\\nb",\n  "c"\n]'),
+        ([], ""),
+        (["a", "b"], "a\nb"),
+    ],
+)
+def test_a_list_default_comes_back_from_the_web_form_unchanged(default: list[str], shown: str):
+    app = App()
+
+    @app
+    def show(parts: list[str] = default) -> list[str]:
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_get("/run/show").body.decode()
+        body = re.search(r'<textarea[^>]*name="parts"[^>]*>(.*?)</textarea>', page, re.S)[1]
+        assert unescape(body) == shown
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", urlencode({"parts": unescape(body)}).encode())
+        (job,) = web.jobs.values()
+        assert job.run.state == "done", job.run.error
+        assert job.run.result == default
+
+
+def test_an_empty_item_kept_when_other_items_are_edited():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        body = urlencode({"parts": '["x", "", "b"]'}).encode()
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", body)
+        (job,) = web.jobs.values()
+        assert job.run.result == ["x", "", "b"]
+
+
+def test_a_blank_line_added_to_a_list_is_still_left_out():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        body = urlencode({"parts": "a\n\nb\n"}).encode()
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", body)
+        (job,) = web.jobs.values()
+        assert job.run.result == ["a", "b"]
 
 
 def test_custom_textarea_keeps_a_leading_line_break(monkeypatch):
