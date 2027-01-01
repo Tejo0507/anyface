@@ -30,6 +30,26 @@ class Limits:
     def __bool__(self) -> bool:
         return any(getattr(self, field.name) not in (None, ()) for field in fields(self))
 
+    def contradiction(self) -> str | None:
+        try:
+            if self.ge is not None and self.le is not None and self.ge > self.le:
+                return f"ge={shown(self.ge)} is greater than le={shown(self.le)}"
+            if self.ge is not None and self.lt is not None and self.ge >= self.lt:
+                return f"ge={shown(self.ge)} is not less than lt={shown(self.lt)}"
+            if self.gt is not None and self.le is not None and self.gt >= self.le:
+                return f"gt={shown(self.gt)} is not less than le={shown(self.le)}"
+            if self.gt is not None and self.lt is not None and self.gt >= self.lt:
+                return f"gt={shown(self.gt)} is not less than lt={shown(self.lt)}"
+        except TypeError:
+            pass
+        if (
+            self.min_length is not None
+            and self.max_length is not None
+            and self.min_length > self.max_length
+        ):
+            return f"min_length={self.min_length} is greater than max_length={self.max_length}"
+        return None
+
     def problem(self, value: Any) -> str | None:
         try:
             return self.range_problem(value) or self.length_problem(value) or self.check_problem(value)

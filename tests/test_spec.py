@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from anyface.limits import Limits
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -366,3 +367,34 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_contradictory_limits_are_rejected():
+    def bad_range(size: Annotated[int, Limits(ge=5, le=1)]):
+        return size
+
+    with pytest.raises(UnsupportedTypeError, match="size"):
+        build_spec(bad_range)
+
+    def bad_strict(size: Annotated[int, Limits(gt=5, lt=5)]):
+        return size
+
+    with pytest.raises(UnsupportedTypeError, match="size"):
+        build_spec(bad_strict)
+
+    def bad_length(text: Annotated[str, Limits(min_length=5, max_length=2)]):
+        return text
+
+    with pytest.raises(UnsupportedTypeError, match="text"):
+        build_spec(bad_length)
+
+    def bad_dates(day: Annotated[date, Limits(ge=date(2026, 5, 1), le=date(2026, 4, 1))]):
+        return day
+
+    with pytest.raises(UnsupportedTypeError, match="day"):
+        build_spec(bad_dates)
+
+    def ok_equal(size: Annotated[int, Limits(ge=5, le=5)]):
+        return size
+
+    assert build_spec(ok_equal).params[0].limits.ge == 5

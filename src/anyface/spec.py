@@ -153,7 +153,10 @@ def build_spec(
             variadic = parameter.name
             params.append(build_variadic(parameter.name, annotation, help_text))
             continue
-        params.append(build_param(parameter.name, annotation, parameter.default, help_text))
+        param = build_param(parameter.name, annotation, parameter.default, help_text)
+        if problem := param.limits.contradiction():
+            raise UnsupportedTypeError(f"{param.name}: {problem}")
+        params.append(param)
 
     check_flags_are_unique(name, params)
     is_generator = inspect.isgeneratorfunction(target)
