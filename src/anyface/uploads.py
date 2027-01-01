@@ -16,6 +16,7 @@ Files = dict[str, list[Path]]
 MAX_FIELDS = 1000
 MAX_HEADER_BYTES = 16 * 1024
 MAX_NAME_LENGTH = 150
+MAX_NAME_BYTES = 255
 UNSAFE_CHARACTERS = re.compile(r'[\x00-\x1f\x7f<>:"|?*]')
 RESERVED_NAMES = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.IGNORECASE)
 
@@ -30,6 +31,11 @@ def safe_filename(name: str) -> str:
         stem, dot, suffix = name.rpartition(".")
         keep = MAX_NAME_LENGTH - len(suffix) - 1
         name = f"{stem[:keep]}.{suffix}" if dot and len(suffix) <= 20 else name[:MAX_NAME_LENGTH]
+    if len(name.encode()) > MAX_NAME_BYTES:
+        stem, dot, suffix = name.rpartition(".")
+        ending = f".{suffix}" if dot and len(suffix) <= 20 else ""
+        room = MAX_NAME_BYTES - len(ending.encode())
+        name = (stem if ending else name).encode()[:room].decode(errors="ignore") + ending
     if RESERVED_NAMES.match(name):
         name = f"_{name}"
     return name or "upload"
