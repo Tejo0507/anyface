@@ -503,6 +503,17 @@ def test_results_are_shown_as_json_whatever_their_shape():
     assert json.loads(to_text(numbers())) == [1, 2]
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(float("inf"), "inf"), (float("-inf"), "-inf"), (float("nan"), "nan"), (None, "")],
+)
+def test_web_table_distinguishes_nonfinite_floats_from_none(value, expected):
+    rows = [{"value": value}]
+    table = table_block(rows)
+    assert re.findall(r"<td\b[^>]*>(.*?)</td>", table) == [expected]
+    assert list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig")))) == [["value"], [expected]]
+
+
 def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
     class Frame:
         # Stands in for a pandas DataFrame, which is only recognised by its to_dict method.
