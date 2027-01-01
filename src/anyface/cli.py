@@ -377,7 +377,7 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
             add_model_options(group, param, param.name, param.name, param.required)
         elif param.name in positional:
             options = value_options(param)
-            if "choice" not in (param.kind, param.item_kind):
+            if "choice" not in (param.kind, param.item_kind) and not isinstance(options.get("metavar"), tuple):
                 options["metavar"] = param.name
             if param.kind == "list":
                 options["nargs"] = "*" if param.variadic else "+"
@@ -442,6 +442,14 @@ class PairsAction(argparse.Action):
         setattr(namespace, self.dest, [*earlier, *values])
 
 
+def pair_words(param: Param) -> str:
+    words = [field.words() for field in param.fields]
+    if len(set(words)) == 1 and words[0].startswith(("a ", "an ")):
+        count = {2: "two", 3: "three", 4: "four"}.get(len(words), str(len(words)))
+        return f"{param.name}: {count} {words[0].split(' ', 1)[1]}s"
+    return f"{param.name}: " + " and ".join(words)
+
+
 def describe(param: Param) -> str | None:
     parts = [param.help] if param.help else []
     shown = param.item if param.kind == "list" and param.item is not None else param
@@ -449,6 +457,8 @@ def describe(param: Param) -> str | None:
         parts.append(f"(format: {TEXT_FORMATS[shown.kind]})")
     elif METAVARS.get(shown.kind) == "JSON" and not has_plain_items(shown):
         parts.append("(format: JSON)")
+    if param.kind == "tuple" and param.fields and not any(field.is_structured for field in param.fields):
+        parts.append(f"({pair_words(param)})")
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
