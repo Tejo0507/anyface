@@ -94,6 +94,8 @@ def written_words(param: Param, value: Any) -> list[str]:
 
 
 def structured_text(value: Any) -> str:
+    if isinstance(value, range):
+        return item_text(value)
     plain = to_jsonable(value)
     return plain if isinstance(plain, str) else to_json(value) if isinstance(plain, (dict, list)) else item_text(value)
 
