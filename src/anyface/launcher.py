@@ -125,11 +125,28 @@ def split_target(target: str) -> tuple[str, list[str]]:
     return source, [name.strip() for name in names.split(",") if name.strip()]
 
 
+def folder_message(source: str, folder: Path) -> str:
+    message = f"anyface: '{source}' is a folder, not a Python file. Give a Python file instead."
+    names = sorted(path.name for path in folder.glob("*.py"))[:2]
+    if names:
+        base = source.rstrip("/")
+        tries = " or ".join(f"anyface {base}/{name}" for name in names)
+        message += f" Try: {tries}"
+    return message
+
+
 def load(source: str) -> ModuleType:
+    candidate = Path(source)
+    if candidate.is_file() and not source.endswith(".py"):
+        raise SystemExit(f"anyface: '{source}' isn't a Python file. Give a file ending in .py, or a module name.")
+    if candidate.is_dir() and ("/" in source or source in (".", "..")):
+        raise SystemExit(folder_message(source, candidate))
     if not source.endswith(".py"):
         try:
             return importlib.import_module(source)
-        except ImportError as error:
+        except (ImportError, TypeError) as error:
+            if candidate.is_dir():
+                raise SystemExit(folder_message(source, candidate)) from None
             raise SystemExit(f"anyface: can't import '{source}' ({error}).") from None
 
     path = Path(source).resolve()
