@@ -234,6 +234,37 @@
     });
   }
 
+  function setupCopyLinkButton() {
+    if (location.pathname.indexOf("/jobs/") === -1) return;
+    var result = document.querySelector(".result");
+    if (!result || result.querySelector(".copy-link")) return;
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-link";
+    button.textContent = "Copy link to this result";
+    var status = document.createElement("span");
+    status.className = "copy-link-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    var hint = document.createElement("span");
+    hint.className = "help";
+    hint.textContent = " The link works until the server stops.";
+    button.addEventListener("click", function () {
+      if (!navigator.clipboard) {
+        status.textContent = "Copy this link: " + location.href;
+        return;
+      }
+      navigator.clipboard.writeText(location.href).then(function () {
+        status.textContent = "Link copied. It works until the server stops.";
+      }, function () {
+        status.textContent = "Copy this link: " + location.href;
+      });
+    });
+    result.appendChild(button);
+    result.appendChild(hint);
+    result.appendChild(status);
+  }
+
   function showChecklistActions() {
     document.querySelectorAll(".checklist-actions").forEach(function (actions) {
       actions.hidden = false;
@@ -351,6 +382,7 @@
     showChecklistActions();
     showTodayButtons();
     setupResetButtons();
+    setupCopyLinkButton();
     showImageDimensions();
     var invalid = document.querySelector("[aria-invalid]");
     if (invalid) invalid.focus();
@@ -365,6 +397,7 @@
   showChecklistActions();
   showTodayButtons();
   setupResetButtons();
+    setupCopyLinkButton();
   showImageDimensions();
   follow(0);
 })();
