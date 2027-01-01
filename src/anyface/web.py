@@ -227,6 +227,12 @@ class WebApp:
             job.run.execution.stop()
         self._upload_dir.cleanup()
 
+    def __enter__(self) -> WebApp:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
     def guard(self, method: str, path: str, headers: Mapping[str, str]) -> Response | None:
         return self.check_request(method, headers) or self.require_login(method, path, headers)
 

@@ -86,8 +86,9 @@ def test_serve_web_refuses_uploads_over_the_max_upload_mb_limit():
         request = urllib.request.Request(server.url + "/run/shout", data=body, method="POST")
         with pytest.raises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request, timeout=5)
-        assert error.value.code == 413
-        assert "limited to 1 MB" in error.value.read().decode()
+        with error.value:
+            assert error.value.code == 413
+            assert "limited to 1 MB" in error.value.read().decode()
 
 
 def test_a_refused_upload_is_answered_even_while_it_is_still_being_sent():
@@ -95,7 +96,8 @@ def test_a_refused_upload_is_answered_even_while_it_is_still_being_sent():
         request = urllib.request.Request(server.url + "/run/shout", data=b"x" * 8_000_000, headers=headers)
         with pytest.raises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request, timeout=10)
-        return error.value.code
+        with error.value:
+            return error.value.code
 
     with make_app().serve(web=True, port=0, max_upload_mb=1) as server:
         assert [status({}) for _ in range(5)] == [413] * 5

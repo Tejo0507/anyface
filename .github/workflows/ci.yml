@@ -58,6 +58,18 @@ jobs:
       - if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.13'
         run: pytest -q -n auto
 
+  dev-mode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y zsh fish
+      - run: pip install -e ".[dev]"
+      - run: python -X dev -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning -m pytest -q
+
   oldest-dependencies:
     runs-on: ubuntu-latest
     steps:

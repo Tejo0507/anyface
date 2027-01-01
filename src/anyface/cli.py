@@ -227,7 +227,10 @@ def is_broken_pipe(error: OSError) -> bool:
 def exit_on_broken_pipe() -> NoReturn:
     with contextlib.suppress(OSError, ValueError):
         devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
     raise SystemExit(1) from None
 
 
