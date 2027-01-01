@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import difflib
 import enum
 import json
 import re
@@ -338,8 +339,17 @@ def pick_choice(value: Any, choices: Sequence[Any]) -> Any:
     for choice in choices:
         if isinstance(choice, enum.Enum) and str(choice.value) == label:
             return choice
-    options = ", ".join(choice_label(choice) for choice in choices)
-    raise ValueError(f"{quoted(label)} is not one of: {options}")
+    labels = [choice_label(choice) for choice in choices]
+    message = f"{quoted(label)} is not one of: {', '.join(labels)}"
+    match = closest_name(label, labels)
+    if match is not None:
+        message += f". Did you mean {quoted(match)}?"
+    raise ValueError(message)
+
+
+def closest_name(name: str, names: Sequence[str]) -> str | None:
+    matches = difflib.get_close_matches(name, names, n=1)
+    return matches[0] if matches else None
 
 
 def reject_constant(name: str) -> Any:
