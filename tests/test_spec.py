@@ -368,19 +368,49 @@ def test_lists_of_choices_and_dates():
         params["days"].convert(["2026-12-08T14:30"])
 
 
-def test_invalid_choice_default_warns_and_does_not_select_first_option():
-    from anyface.forms import render_select
+def test_a_default_outside_its_limits_warns_once_and_still_registers():
+    from anyface import Limits
 
-    def paint(color: Literal["red", "blue"] = "green") -> str:
-        return color
+    def resize(quality: Annotated[int, Limits(ge=5)] = 1) -> int:
+        return quality
 
-    with pytest.warns(UserWarning, match="color.*'green'.*'red'.*'blue'"):
-        spec = build_spec(paint)
-    html = render_select(spec.params[0], "green", 'name="color"', "")
-    assert "Choose one" in html
+    def shout(word: Annotated[str, Limits(min_length=3)] = "no") -> str:
+        return word
 
-    def pick(color: Color = "green") -> Color:  # type: ignore[assignment]
-        return color
+    with pytest.warns(UserWarning, match=r"resize\(\): the default of 'quality' \(1\) must be at least 5") as seen:
+        assert build_spec(resize).params[0].default == 1
+    assert len(seen) == 1
+    with pytest.warns(UserWarning, match=r"'word' \('no'\) must have at least 3 characters"):
+        build_spec(shout)
 
-    with pytest.warns(UserWarning, match="color.*'green'"):
-        build_spec(pick)
+
+def test_defaults_inside_limits_or_none_do_not_warn(recwarn):
+    from anyface import Limits
+
+    def fine(
+        a: Annotated[int, Limits(ge=5)] = 5,
+        b: Annotated[int, Limits(ge=5)] | None = None,
+        c: Annotated[int, Limits(ge=5)] = 9,
+    ):
+        pass
+
+    build_spec(fine)
+    assert not recwarn.list
+
+
+def test_a_default_that_is_not_a_choice_warns_and_still_registers():
+    class Color(Enum):
+        red = 1
+        blue = 2
+
+    def paint(color: Literal["red", "blue"] = "green", shade: Color = Color.red, other: Color = "blue"):
+        pass
+
+    with pytest.warns(UserWarning, match=r"paint\(\): the default of 'color' \('green'\) is not one of red, blue"):
+        build_spec(paint)
+
+    def bad_enum(color: Color = "green"):
+        pass
+
+    with pytest.warns(UserWarning, match="'color'"):
+        build_spec(bad_enum)
