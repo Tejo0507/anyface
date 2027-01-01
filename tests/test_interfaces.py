@@ -2463,6 +2463,7 @@ def test_web_form_marks_user_text_with_automatic_direction():
 def test_title_case_splits_camel_case_names_into_words(name, label):
     assert title_case(name) == label
 
+
 @pytest.mark.parametrize("color", ["#abc", "#2f6f4e", "#2f6f4e80"])
 def test_hex_color_results_show_a_preview(color: str):
     shown = text_block(color)
