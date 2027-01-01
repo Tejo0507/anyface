@@ -197,6 +197,19 @@ def test_without_an_app_version_the_openapi_page_keeps_its_default(options):
     assert isinstance(info["version"], str) and info["version"]
 
 
+def test_a_misspelled_field_gets_a_suggestion_only_when_one_is_close():
+    def resize(width: int = 10) -> int:
+        return width
+
+    client = client_for(resize)
+    close = client.post("/resize", json={"widht": 20})
+    assert close.status_code == 422
+    assert close.json()["detail"][0]["msg"].endswith("did you mean 'width'?")
+    far = client.post("/resize", json={"zzzzzz": 20})
+    assert far.status_code == 422
+    assert far.json()["detail"][0]["msg"] == "resize() has no parameter with this name"
+
+
 def test_a_non_utf8_body_is_refused_with_a_helpful_422():
     def greet(name: str = "") -> str:
         return "Hi " + name
