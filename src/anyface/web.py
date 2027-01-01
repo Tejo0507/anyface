@@ -407,7 +407,9 @@ class WebApp:
 
     def result_box(self, job: Job, result: Any, commands_html: str = "") -> str:
         parts = result_parts(result, lambda file, name: self.offer_file(job, file, name))
-        return f'<section class="card result" tabindex="-1" autofocus><h2>Result</h2>{parts}{commands_html}</section>'
+        made = job.started_at.replace(" ", "T").replace(" UTC", "Z")
+        when = f'<p class="help" dir="auto">Made <time datetime="{made}">{job.started_at}</time>.</p>'
+        return f'<section class="card result" tabindex="-1" autofocus><h2>Result</h2>{parts}{when}{commands_html}</section>'
 
     def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
         if isinstance(result, Path):
