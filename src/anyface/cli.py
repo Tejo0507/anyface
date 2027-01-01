@@ -5,15 +5,16 @@ import contextlib
 import errno
 import os
 import re
+import shutil
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
 
-from anyface.convert import choice_label, duration_text
+from anyface.convert import choice_label, closest_name, duration_text, range_text
 from anyface.errors import ConversionError, Key
-from anyface.output import buffer_contents, to_json, to_line, to_text
+from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
-from anyface.progress import Progress, progress_text
+from anyface.progress import Progress, progress_line, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
 from anyface.spec import FunctionSpec, legacy_option_name, option_name
 
@@ -23,15 +24,36 @@ TEXT_FORMATS = {
     "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +HH:MM]",
     "time": "HH:MM[:SS]",
     "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "range": "START:END[:STEP], END not included",
     "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
 STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
+UNRECOGNIZED_ARGUMENTS = "unrecognized arguments: "
 
 
 class ClashingOptions(ValueError):
     pass
+
+
+def option_suggestion(parser: argparse.ArgumentParser, message: str) -> str | None:
+    if not message.startswith(UNRECOGNIZED_ARGUMENTS):
+        return None
+    options = [name for action in parser._actions for name in action.option_strings]
+    suggestions: list[str] = []
+    for word in message.removeprefix(UNRECOGNIZED_ARGUMENTS).split():
+        flag = word.split("=", 1)[0]
+        if not flag.startswith("-") or STARTS_WITH_MINUS.match(flag):
+            continue
+        match = closest_name(flag, options)
+        if match is not None and match not in suggestions:
+            suggestions.append(match)
+    if not suggestions:
+        return None
+    if len(suggestions) == 1:
+        return f"Did you mean {suggestions[0]!r}?"
+    return "Did you mean " + " or ".join(repr(name) for name in suggestions) + "?"
 
 
 class Parser(argparse.ArgumentParser):
@@ -46,6 +68,22 @@ class Parser(argparse.ArgumentParser):
         except UnicodeEncodeError:
             write_raw(message.encode("utf-8", errors="replace"))
 
+    def error(self, message: str) -> NoReturn:
+        suggestion = option_suggestion(self, message)
+        super().error(f"{message}. {suggestion}" if suggestion else message)
+
+    def _check_value(self, action: argparse.Action, value: Any) -> None:
+        try:
+            super()._check_value(action, value)
+        except argparse.ArgumentError as error:
+            if action.choices is None or "meant" in error.message:
+                raise
+            names = [str(choice) for choice in action.choices]
+            match = closest_name(str(value), names)
+            if match is None:
+                raise
+            raise argparse.ArgumentError(action, f"{error.message}. Did you mean {match!r}?") from None
+
 
 def add_all(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
     try:
@@ -55,9 +93,9 @@ def add_all(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
         raise ClashingOptions(f"{spec.name}(): two inputs would both use the option {flag}.") from None
 
 
-def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
+def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: str | None = None) -> Any:
     try:
-        parser = build_parser(specs, prog)
+        parser = build_parser(specs, prog, version)
     except ClashingOptions as error:
         raise SystemExit(f"anyface: {error}") from None
     if len(specs) == 1:
@@ -67,8 +105,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     else:
         args, extras = parser.parse_known_args(argv)
         command = getattr(args, COMMAND_DEST)
-        spec = next(s for s in specs if s.cli_name == command)
-        command_parser = parser.command_parsers[command]
+        spec = next(s for s in specs if command in (s.cli_name, s.name))
+        command_parser = parser.command_parsers[spec.cli_name]
         if extras:
             command_parser.error(f"unrecognized arguments: {' '.join(extras)}")
     values, errors = read_values(spec, args)
@@ -84,11 +122,19 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     except TypeError as error:
         explain(spec, values, error)
         raise
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
     contents = buffer_contents(result)
     if isinstance(contents, (bytes, bytearray)):
         write_bytes(bytes(contents))
         return result
-    text = to_text(result)
+    try:
+        text = to_text(result)
+        hint = unreadable_hint(result)
+    except ValueError as error:
+        raise SystemExit(f"anyface: {error}") from None
+    if hint:
+        print(f"anyface: {hint}", file=sys.stderr)
     if text is not None:
         write_line(text)
     return result
@@ -178,6 +224,8 @@ def stream_to_stdout(spec: FunctionSpec, values: dict[str, Any]) -> list[Any]:
             for item in stream:
                 write_line(to_line(item))
                 items.append(item)
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
     except Exception as error:
         print(f"anyface: error: {type(error).__name__}: {error}", file=sys.stderr)
         raise SystemExit(1) from None
@@ -243,11 +291,11 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
 
     def report(done: float, total: float | None, message: str) -> None:
         nonlocal shown
-        line = f"anyface: {progress_text(done, total, message)}"
         if live:
+            line = progress_line(done, total, message, shutil.get_terminal_size().columns)
             print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
         else:
-            print(line, file=sys.stderr)
+            print(f"anyface: {progress_text(done, total, message)}", file=sys.stderr)
         shown = True
 
     try:
@@ -257,7 +305,7 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
             print(file=sys.stderr)
 
 
-def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
+def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = None) -> Parser:
     formatter = argparse.RawDescriptionHelpFormatter
     if len(specs) == 1:
         parser = Parser(
@@ -267,13 +315,16 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
             formatter_class=formatter,
         )
         add_all(parser, specs[0])
+        add_version(parser, version)
         return parser
 
     parser = Parser(prog=prog, epilog=SERVER_HINT)
+    add_version(parser, version)
     commands = parser.add_subparsers(dest=COMMAND_DEST, required=True, metavar="COMMAND")
     for spec in specs:
         command = commands.add_parser(
             spec.cli_name,
+            aliases=[spec.name] if spec.name != spec.cli_name else [],
             help=escape_help(spec.summary),
             description=escape_description(spec.description),
             epilog=escape_description(help_epilog(spec)),
@@ -282,6 +333,14 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
         add_all(command, spec)
         parser.command_parsers[spec.cli_name] = command
     return parser
+
+
+def add_version(parser: argparse.ArgumentParser, version: str | None) -> None:
+    if not version or any("--version" in action.option_strings for action in parser._actions):
+        return
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {escape_help(version)}", help="show the version and exit"
+    )
 
 
 def help_epilog(spec: FunctionSpec) -> str:
@@ -365,24 +424,21 @@ def add_option(
 ) -> None:
     default = None if required else default
     if param.kind == "bool":
-        parser.add_argument(
+        action = parser.add_argument(
             flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
         )
         if alias:
-            parser.add_argument(
-                alias, action=FlagAction, dest=dest, default=argparse.SUPPRESS, required=False, help=argparse.SUPPRESS
-            )
+            parser._option_string_actions[alias] = action
+            parser._option_string_actions["--no-" + alias[2:]] = action
         return
     options = value_options(param)
     if param.kind == "dict":
         options.update(action=PairsAction, nargs="+", metavar="KEY=VALUE")
     elif param.kind == "list":
         options["nargs"] = "+" if required else "*"
-    parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    action = parser.add_argument(flag, dest=dest, default=default, required=required, **options)
     if alias:
-        parser.add_argument(
-            alias, dest=dest, default=argparse.SUPPRESS, required=False, **{**options, "help": argparse.SUPPRESS}
-        )
+        parser._option_string_actions[alias] = action
 
 
 def value_options(param: Param) -> dict[str, Any]:
@@ -404,7 +460,7 @@ class FlagAction(argparse.Action):
         super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
 
     def __call__(self, parser: Any, namespace: Any, values: Any, option_string: str | None = None) -> None:
-        setattr(namespace, self.dest, option_string == self.option_strings[0])
+        setattr(namespace, self.dest, not str(option_string).startswith(self.option_strings[1]))
 
     def format_usage(self) -> str:
         return " | ".join(self.option_strings)
@@ -427,12 +483,11 @@ def describe(param: Param) -> str | None:
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
-    if limits:
-        parts.append(f"({limits})")
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
-    if default:
-        parts.append(f"(default: {default})")
+    meta = [part for part in (limits, f"default: {default}" if default else "") if part]
+    if meta:
+        parts.append(f"({', '.join(meta)})")
     return escape_help(" ".join(parts)) or None
 
 
@@ -456,6 +511,8 @@ def item_text(item: Any) -> str:
         return str(item.isoformat())
     if hasattr(item, "total_seconds"):
         return duration_text(item)
+    if isinstance(item, range):
+        return range_text(item)
     if isinstance(item, (str, int, float)) or not isinstance(item, (dict, *CONTAINERS)):
         return choice_label(item)
     return to_json(item)

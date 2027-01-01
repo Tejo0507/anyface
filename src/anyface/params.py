@@ -40,6 +40,7 @@ SCALAR_KINDS: dict[Any, str] = {
     Decimal: "decimal",
     UUID: "uuid",
     bytes: "bytes",
+    range: "range",
 }
 TEXT_KINDS = {
     ("fractions", "Fraction"): "fraction",
@@ -99,6 +100,7 @@ KIND_WORDS = {
     "ipv6": "an IPv6 address",
     "ipv4network": "an IPv4 network",
     "ipv6network": "an IPv6 network",
+    "range": "a range",
     "list": "a list",
     "tuple": "a list",
     "dict": "an object",
@@ -301,12 +303,12 @@ class Param:
             pairs = [split_pair(line, path) for line in as_lines(value)]
         else:
             raise TypeError(f"expected an object, got {quoted(value)}")
-        values = {
-            self.key.read(key, path, FORM if isinstance(key, str) else JSON): self.item.read(
-                item, (*path, Key(key)), source
-            )
-            for key, item in pairs
-        }
+        values: dict[Any, Any] = {}
+        for key, item in pairs:
+            converted_key = self.key.read(key, path, FORM if isinstance(key, str) else JSON)
+            if converted_key in values:
+                raise ConversionError(f"duplicate key {quoted(key)}", path)
+            values[converted_key] = self.item.read(item, (*path, Key(key)), source)
         if self.container is collections.defaultdict:
             return collections.defaultdict(self.factory, values)
         return values if self.container is dict else self.container(values)
@@ -341,8 +343,11 @@ class Param:
 
     def read_union(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         options = self.text_options(value) if source and isinstance(value, str) else self.json_options(value)
+        has_text_option = isinstance(value, str) and any(option.kind in ("str", "any") for option in options)
         errors: list[ConversionError] = []
         for option in options:
+            if has_text_option and option.kind == "choice" and value not in option.choices:
+                continue
             try:
                 return option.read(value, path, source)
             except ConversionError as error:
@@ -400,9 +405,20 @@ def allows_extra(model: Any) -> bool:
     return hasattr(model, "model_validate") and model.model_config.get("extra") == "allow"
 
 
+def problem_message(problem: dict[str, Any]) -> str:
+    if problem.get("type") in ("value_error", "assertion_error"):
+        ctx = problem.get("ctx")
+        if isinstance(ctx, dict) and "error" in ctx:
+            text = str(ctx["error"])
+            if text:
+                return text
+    return str(problem["msg"])
+
+
 def problem_text(problem: dict[str, Any]) -> str:
     place = ".".join(map(str, problem["loc"]))
-    return f"{place}: {problem['msg']}" if place else str(problem["msg"])
+    message = problem_message(problem)
+    return f"{place}: {message}" if place else message
 
 
 def listed_problems(error: Any) -> list[dict[str, Any]]:
@@ -427,7 +443,7 @@ def model_error(error: Exception, path: tuple[PathPart, ...]) -> ConversionError
     problems = listed_problems(error)
     if not problems:
         return ConversionError(own_words(error), path)
-    message = "; ".join([str(problems[0]["msg"]), *(problem_text(problem) for problem in problems[1:])])
+    message = "; ".join([problem_message(problems[0]), *(problem_text(problem) for problem in problems[1:])])
     return ConversionError(message, (*path, *problems[0]["loc"]))
 
 
