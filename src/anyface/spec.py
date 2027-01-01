@@ -3,14 +3,16 @@ from __future__ import annotations
 import collections.abc
 import functools
 import inspect
+import keyword
 import re
 import sys
 import typing
+import warnings
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from anyface.convert import choice_label, convert_value
+from anyface.convert import choice_label, convert_value, pick_choice
 from anyface.docstrings import parse_docstring
 from anyface.errors import ConversionError, UnsupportedTypeError
 from anyface.params import CONTAINERS, EMPTY, OUTPUT, Param, build_param, unwrap
@@ -61,6 +63,15 @@ class FunctionSpec:
     read_only: bool | None = None
     destructive: bool | None = None
     idempotent: bool | None = None
+    examples: str = ""
+
+    @property
+    def description_with_examples(self) -> str:
+        if not self.examples:
+            return self.description
+        fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", self.examples))])
+        block = f"Examples:\n\n{fence}text\n{self.examples}\n{fence}"
+        return f"{self.description}\n\n{block}" if self.description else block
 
     @property
     def cli_name(self) -> str:
@@ -123,9 +134,11 @@ def build_spec(
         raise ValueError(f"{name}(): interfaces must name one or more of {', '.join(INTERFACES)}.")
     signature = inspect.signature(func)
     hints = type_hints(target, name, [*signature.parameters])
-    intro, docstring_help = parse_docstring(description or documentation(func, target))
+    intro, docstring_help, examples = parse_docstring(description or documentation(func, target))
     if description:
-        docstring_help = {**parse_docstring(documentation(func, target))[1], **docstring_help}
+        _, original_help, original_examples = parse_docstring(documentation(func, target))
+        docstring_help = {**original_help, **docstring_help}
+        examples = examples or original_examples
 
     params: list[Param] = []
     positional: list[str] = []
@@ -153,6 +166,10 @@ def build_spec(
         params.append(build_param(parameter.name, annotation, parameter.default, help_text))
 
     check_flags_are_unique(name, params)
+    check_limits_can_be_met(name, params)
+    warn_default_outside_limits(name, params)
+    warn_default_not_a_choice(name, params)
+    warn_default_of_wrong_type(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -173,6 +190,7 @@ def build_spec(
         read_only=read_only,
         destructive=destructive,
         idempotent=idempotent,
+        examples=examples,
     )
 
 
@@ -260,7 +278,16 @@ def raw_annotations(source: Any) -> dict[str, Any]:
 
 def option_name(param: Param, owner: str = "") -> str:
     name = f"{owner}_{param.name}" if owner else param.name
+    if keyword.iskeyword(param.name.removesuffix("_")):
+        name = name.removesuffix("_")
     return "--" + name.replace("_", "-")
+
+
+def legacy_option_name(param: Param, owner: str = "") -> str | None:
+    name = f"{owner}_{param.name}" if owner else param.name
+    raw = "--" + name.replace("_", "-")
+    canonical = option_name(param, owner)
+    return raw if raw != canonical else None
 
 
 def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
@@ -269,6 +296,55 @@ def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
         return
     for field in param.fields:
         yield from option_params(field, f"{owner}_{param.name}" if owner else param.name)
+
+
+def warn_default_outside_limits(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.limits is None or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        problem = param.limits.problem(param.default)
+        if problem and not problem.startswith("can't be checked"):
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) {problem}, "
+                "so the web form refuses it unless it is changed.",
+                stacklevel=2,
+            )
+
+
+def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.kind != "choice" or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        try:
+            pick_choice(param.default, param.choices)
+        except ValueError:
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) is not one of "
+                f"{', '.join(param.choice_labels)}, so the web form can't show it.",
+                stacklevel=2,
+            )
+
+
+def warn_default_of_wrong_type(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.kind not in ("int", "float", "str", "bool") or param.default is EMPTY or param.default is None:
+            continue
+        try:
+            param.convert(param.default)
+        except ConversionError:
+            if param.limits is None or not param.limits.problem(param.default):
+                warnings.warn(
+                    f"{function}(): the default of '{param.name}' ({param.default!r}) is not {param.words()}.",
+                    stacklevel=2,
+                )
+
+
+def check_limits_can_be_met(function: str, params: list[Param]) -> None:
+    for param in params:
+        for part in (param, param.item):
+            clash = part and part.limits and part.limits.contradiction()
+            if clash:
+                raise ValueError(f"{function}(): no value can meet the limits of '{param.name}': {clash}.")
 
 
 def check_flags_are_unique(function: str, params: list[Param]) -> None:

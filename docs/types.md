@@ -10,10 +10,16 @@ One parameter tree is built from each function's type hints. It reads text, chec
 | `bool` | `--flag` / `--no-flag` | checkbox | boolean |
 | `bool \| None` | `--flag` / `--no-flag` | dropdown with an empty choice | boolean or null |
 | `Path` | file path | file upload | string path, or an upload in the REST API |
-| `bytes` | path of a file to read | file upload | base64 text, or an upload in the REST API |
+| `bytes`, `bytearray` | path of a file to read | file upload | base64 text, or an upload in the REST API |
 | `date`, `time`, `datetime` | ISO 8601, such as `2026-12-08T14:30:00Z` | date and time pickers | string |
-| `timedelta` | `PT1H30M`, `1:30:00` or seconds | text box | string (`duration`) or seconds |
+| `timedelta` | `PT1H30M`, `1:30:00`, seconds, or units such as `2h`, `90 min`, `1h 30m` and `1 day` | text box | string (`duration`) or seconds |
 | `Decimal`, `UUID` | value | text box | string |
+| `Fraction` | `3/4` or `0.75` | text box | string |
+| `complex` | `3+4j` | text box | string |
+| `timezone` | `+05:30`, `UTC` or `Z` | text box | string |
+| `ZoneInfo` | a name such as `Asia/Kolkata` | text box | string |
+| `IPv4Address`, `IPv6Address`, `IPv4Network`, `IPv6Network` | value | text box | string |
+| `range` | `1:10` or `1:10:2` | text box | string |
 | `Literal[...]` or an `Enum` | one of the choices | dropdown | enum |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
 | `X \| Y` | the first type that fits the text | text box | any of the types |
@@ -23,17 +29,44 @@ One parameter tree is built from each function's type hints. It reads text, chec
 
 | Type hint | Command line | Web form | REST API and MCP |
 | --- | --- | --- | --- |
-| `list[X]`, `set[X]`, `frozenset[X]`, `tuple[X, ...]`, `Sequence[X]`, `Iterable[X]` | several values | one item per line | array |
+| `list[X]`, `set[X]`, `frozenset[X]`, `deque[X]`, `tuple[X, ...]`, `Sequence[X]`, `Iterable[X]` | several values | one item per line | array |
 | `list[Literal[...]]`, `list[Enum]` | several choices | one checkbox per choice | array of enum |
 | `list[Path]` | several paths | multi-file upload | array of paths, or uploads in the REST API |
 | `tuple[int, str]` | one value per position | one input per position | array of fixed length |
-| `dict[str, X]`, `Mapping[str, X]` | `--labels key=value`, repeated | one `key=value` per line | object |
+| `dict[str, X]`, `Mapping[str, X]`, `OrderedDict[str, X]`, `defaultdict[str, X]`, `Counter[str]` | `--labels key=value`, repeated | one `key=value` per line | object |
 | a dataclass, Pydantic model, `TypedDict` or `NamedTuple` | one option per field, `--size-width` | grouped fields | object |
 | `list[Model]`, `list[list[int]]`, `dict[str, list[int]]` | JSON | JSON box | array or object |
 
 Parameters without a type hint take the type of their default value. Without a default either, text from the command line and the web form stays text, and the REST API and MCP pass any JSON value on as it is. The same goes for the items of a plain `list` or `dict`. Add a hint such as `float` or `list[float]` when a function needs numbers. `NewType`, type aliases and `Annotated` are looked through. An unsupported type gives a clear error when the function is registered, naming the parameter and its type.
 
+A `defaultdict` starts missing keys from its value type, so `defaultdict[str, int]` gives `0`. It needs a value type that can be made from nothing, such as `int`, `str` or `list`.
+
+`ZoneInfo` reads the time zones that the computer has. Windows has none, so install them there with `pip install tzdata`.
+
 A whole number must be whole: `1.5` is refused for an `int` instead of being cut to `1`, and `true` is refused for a number.
+
+## Ranges
+
+A `range` is written as `START:END` or `START:END:STEP`, and the function receives a real Python `range`:
+
+```python
+@anyface
+def read_rows(rows: range = range(1, 10)) -> list[int]:
+    return list(rows)
+```
+
+| Text | Value | Numbers |
+| --- | --- | --- |
+| `1:5` | `range(1, 5)` | 1, 2, 3, 4 |
+| `1:10:2` | `range(1, 10, 2)` | 1, 3, 5, 7, 9 |
+| `5:1:-1` | `range(5, 1, -1)` | 5, 4, 3, 2 |
+
+- **The end is not included**, as in Python. To include 10, write `1:11`.
+- The start and the end are both required, so `5`, `:10` and `1:` are refused. A step of 0 is refused too.
+- A range can start below zero, as in `--rows -5:5`.
+- The REST API and MCP take the same text: `{"rows": "1:10"}`.
+- A `range` that a function returns becomes a list of its numbers.
+- A short text can stand for a very long range. Check `len(rows)` before you turn it into a list, above all on a server that others can reach.
 
 ## Function signatures
 
@@ -89,14 +122,14 @@ Defaults come from the class, or from a default instance such as `thumb: Thumbna
 `register_type()` teaches anyface a type it doesn't know:
 
 ```python
-from ipaddress import IPv4Address
+import re
 from anyface import register_type
 
 register_type(
-    IPv4Address,
-    parse=IPv4Address,
-    format=str,
-    schema={"type": "string", "format": "ipv4"},
+    re.Pattern,
+    parse=re.compile,
+    format=lambda pattern: pattern.pattern,
+    schema={"type": "string", "format": "regex"},
 )
 ```
 
@@ -105,7 +138,7 @@ register_type(
 - `schema` is the JSON Schema shown in the REST API and MCP. The default is a string.
 - `html_input` picks the web form's control: `text`, `email`, `url`, `tel`, `color`, `password`, `search` or `textarea`.
 
-Register a type before the functions that use it. Pydantic's own types, such as `HttpUrl`, `EmailStr` and `SecretStr`, work without registering when Pydantic is installed.
+Register a type before the functions that use it. A type you register wins over the way anyface reads it, except for the most basic ones, such as `str`, `int`, `Path`, `date`, `Decimal` and `UUID`, which can't be registered. Pydantic's own types, such as `HttpUrl`, `EmailStr` and `SecretStr`, work without registering when Pydantic is installed.
 
 ## How an input looks
 

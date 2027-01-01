@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import enum
 from typing import Any
 
@@ -20,10 +21,20 @@ SCALAR_SCHEMAS: dict[str, dict[str, Any]] = {
     "timedelta": {"type": "string", "format": "duration"},
     "decimal": {"type": "string"},
     "uuid": {"type": "string", "format": "uuid"},
+    "range": {"type": "string", "description": "START:END or START:END:STEP, such as 1:10. END is not included."},
     "bytes": {"type": "string", "contentEncoding": "base64"},
+    "fraction": {"type": "string"},
+    "complex": {"type": "string"},
+    "timezone": {"type": "string"},
+    "zone": {"type": "string"},
+    "ipv4": {"type": "string", "format": "ipv4"},
+    "ipv6": {"type": "string", "format": "ipv6"},
+    "ipv4network": {"type": "string"},
+    "ipv6network": {"type": "string"},
     "none": {"type": "null"},
     "any": {},
 }
+UNLIMITED_KINDS = {"bytes", "path", "decimal", "fraction"}
 JSON_TYPES: dict[type, str] = {str: "string", bool: "boolean", int: "integer", float: "number"}
 PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -62,6 +73,8 @@ def precise_schema(param: Param, output: bool) -> dict[str, Any]:
         return {"anyOf": [json_schema(option, output) for option in param.options]}
     if param.kind == "custom":
         return dict(param.custom.schema) if param.custom else {}
+    if param.kind == "range" and output:
+        return {"type": "array", "items": {"type": "integer"}}
     if param.kind == "tuple":
         items = [json_schema(field, output) for field in param.fields]
         return {"type": "array", "prefixItems": items, "minItems": len(items), "maxItems": len(items)}
@@ -73,7 +86,7 @@ def precise_schema(param: Param, output: bool) -> dict[str, Any]:
         schema = {"type": "object", "additionalProperties": described(param.item, output)}
         if param.key is not None and param.key.kind == "choice":
             schema["propertyNames"] = {"enum": param.key.choice_labels}
-    if param.limits and "type" in schema and "format" not in schema and param.kind not in ("bytes", "path", "decimal"):
+    if param.limits and "type" in schema and "format" not in schema and param.kind not in UNLIMITED_KINDS:
         schema.update(param.limits.json_schema(schema["type"]))
     return schema
 
@@ -107,11 +120,12 @@ def fields_schema(params: tuple[Param, ...], output: bool = False) -> dict[str, 
 def property_schema(param: Param, output: bool = False) -> dict[str, Any]:
     schema = {**json_schema(param, output), "title": param.input.label or param.name.replace("_", " ").title()}
     if param.help:
-        schema["description"] = param.help
+        note = f" ({SCALAR_SCHEMAS['range']['description']})" if param.kind == "range" and not output else ""
+        schema["description"] = param.help + note
     if param.is_secret:
         return schema if output else {**schema, "writeOnly": True}
     if not output and not param.required and (param.default is not None or param.optional):
-        schema["default"] = to_jsonable(param.default)
+        schema["default"] = to_jsonable(param.default, as_input=True)
     return schema
 
 
@@ -123,15 +137,17 @@ def result_schema(spec: FunctionSpec) -> dict[str, Any] | None:
     return described(spec.returns, output=True) if spec.returns is not None else None
 
 
+def unknown_parameter(spec: FunctionSpec, name: str) -> str:
+    close = difflib.get_close_matches(name, [param.name for param in spec.params], n=1)
+    hint = f"; did you mean {close[0]!r}?" if close else ""
+    return f"{spec.name}() has no parameter with this name{hint}"
+
+
 def read_arguments(spec: FunctionSpec, arguments: Any) -> tuple[dict[str, Any], list[ConversionError]]:
     if not isinstance(arguments, dict):
         return {}, [ConversionError("the body must be a JSON object with one field per parameter")]
     names = {param.name for param in spec.params}
-    errors = [
-        ConversionError(f"{spec.name}() has no parameter with this name", (name,))
-        for name in arguments
-        if name not in names
-    ]
+    errors = [ConversionError(unknown_parameter(spec, name), (name,)) for name in arguments if name not in names]
     values = {}
     for param in spec.params:
         if param.name not in arguments:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import collections.abc
 import contextlib
 import dataclasses
@@ -39,8 +40,22 @@ SCALAR_KINDS: dict[Any, str] = {
     Decimal: "decimal",
     UUID: "uuid",
     bytes: "bytes",
+    range: "range",
 }
-CONTAINERS = (list, tuple, set, frozenset)
+TEXT_KINDS = {
+    ("fractions", "Fraction"): "fraction",
+    ("builtins", "complex"): "complex",
+    ("builtins", "bytearray"): "bytes",
+    ("datetime", "timezone"): "timezone",
+    ("zoneinfo", "ZoneInfo"): "zone",
+    ("ipaddress", "IPv4Address"): "ipv4",
+    ("ipaddress", "IPv6Address"): "ipv6",
+    ("ipaddress", "IPv4Network"): "ipv4network",
+    ("ipaddress", "IPv6Network"): "ipv6network",
+}
+CONTAINERS = (list, tuple, set, frozenset, collections.deque)
+DICTS = (dict, collections.OrderedDict, collections.defaultdict, collections.Counter)
+FACTORIES = (str, int, float, bool, complex, bytes, Decimal, dict, *CONTAINERS, *DICTS[1:])
 VALUE_ERRORS = (TypeError, ValueError, AssertionError, ArithmeticError, LookupError)
 ABSTRACT_CONTAINERS: dict[Any, type] = {
     collections.abc.Sequence: list,
@@ -77,6 +92,15 @@ KIND_WORDS = {
     "timedelta": "a duration",
     "decimal": "a decimal number",
     "uuid": "a UUID",
+    "fraction": "a fraction",
+    "complex": "a complex number",
+    "timezone": "a timezone offset",
+    "zone": "a time zone",
+    "ipv4": "an IPv4 address",
+    "ipv6": "an IPv6 address",
+    "ipv4network": "an IPv4 network",
+    "ipv6network": "an IPv6 network",
+    "range": "a range",
     "list": "a list",
     "tuple": "a list",
     "dict": "an object",
@@ -97,6 +121,7 @@ class Param:
     key: Param | None = None
     optional: bool = False
     container: type = list
+    factory: Any = None
     fields: tuple[Param, ...] = ()
     options: tuple[Param, ...] = ()
     limits: Limits | None = None
@@ -212,8 +237,9 @@ class Param:
 
     def read_scalar(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         if self.kind == "bytes" and source and isinstance(value, str):
-            return read_file_bytes(value) if source == COMMAND_LINE else value.encode()
-        return CONVERTERS[self.kind](value)
+            value = read_file_bytes(value) if source == COMMAND_LINE else value.encode()
+        result = CONVERTERS[self.kind](value)
+        return bytearray(result) if self.base_type is bytearray else result
 
     def read_choice(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         return pick_choice(value, self.choices)
@@ -277,12 +303,15 @@ class Param:
             pairs = [split_pair(line, path) for line in as_lines(value)]
         else:
             raise TypeError(f"expected an object, got {quoted(value)}")
-        return {
-            self.key.read(key, path, FORM if isinstance(key, str) else JSON): self.item.read(
-                item, (*path, Key(key)), source
-            )
-            for key, item in pairs
-        }
+        values: dict[Any, Any] = {}
+        for key, item in pairs:
+            converted_key = self.key.read(key, path, FORM if isinstance(key, str) else JSON)
+            if converted_key in values:
+                raise ConversionError(f"duplicate key {quoted(key)}", path)
+            values[converted_key] = self.item.read(item, (*path, Key(key)), source)
+        if self.container is collections.defaultdict:
+            return collections.defaultdict(self.factory, values)
+        return values if self.container is dict else self.container(values)
 
     def read_model(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         if is_instance(value, self.base_type):
@@ -314,8 +343,11 @@ class Param:
 
     def read_union(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         options = self.text_options(value) if source and isinstance(value, str) else self.json_options(value)
+        has_text_option = isinstance(value, str) and any(option.kind in ("str", "any") for option in options)
         errors: list[ConversionError] = []
         for option in options:
+            if has_text_option and option.kind == "choice" and value not in option.choices:
+                continue
             try:
                 return option.read(value, path, source)
             except ConversionError as error:
@@ -373,9 +405,20 @@ def allows_extra(model: Any) -> bool:
     return hasattr(model, "model_validate") and model.model_config.get("extra") == "allow"
 
 
+def problem_message(problem: dict[str, Any]) -> str:
+    if problem.get("type") in ("value_error", "assertion_error"):
+        ctx = problem.get("ctx")
+        if isinstance(ctx, dict) and "error" in ctx:
+            text = str(ctx["error"])
+            if text:
+                return text
+    return str(problem["msg"])
+
+
 def problem_text(problem: dict[str, Any]) -> str:
     place = ".".join(map(str, problem["loc"]))
-    return f"{place}: {problem['msg']}" if place else str(problem["msg"])
+    message = problem_message(problem)
+    return f"{place}: {message}" if place else message
 
 
 def listed_problems(error: Any) -> list[dict[str, Any]]:
@@ -400,7 +443,7 @@ def model_error(error: Exception, path: tuple[PathPart, ...]) -> ConversionError
     problems = listed_problems(error)
     if not problems:
         return ConversionError(own_words(error), path)
-    message = "; ".join([str(problems[0]["msg"]), *(problem_text(problem) for problem in problems[1:])])
+    message = "; ".join([problem_message(problems[0]), *(problem_text(problem) for problem in problems[1:])])
     return ConversionError(message, (*path, *problems[0]["loc"]))
 
 
@@ -490,28 +533,47 @@ def classify(name: str, annotation: Any, default: Any, scope: Scope) -> Param:
         return Param(name, "model", annotation, fields=model_params(annotation, default, inner))
 
     base = origin or annotation
-    if base is dict or base in ABSTRACT_MAPPINGS:
-        return classify_dict(name, annotation, scope)
+    if base in DICTS or base in ABSTRACT_MAPPINGS:
+        return classify_dict(name, annotation, base if base in DICTS else dict, scope)
     container = ABSTRACT_CONTAINERS.get(base, base if base in CONTAINERS else None)
     if container is not None:
         return classify_list(name, annotation, container, scope)
     if annotation in SCALAR_KINDS:
         return Param(name, SCALAR_KINDS[annotation], annotation)
+    if inspect.isclass(annotation) and (annotation.__module__, annotation.__qualname__) in TEXT_KINDS:
+        return Param(name, TEXT_KINDS[annotation.__module__, annotation.__qualname__], annotation)
     raise UnsupportedTypeError(
         f"Parameter '{name}' has type {type_name(annotation)}, which anyface can't turn into an input yet. "
         "Use register_type() to teach it this type."
     )
 
 
-def classify_dict(name: str, annotation: Any, scope: Scope) -> Param:
-    key_type, value_type = typing.get_args(annotation) or (str, Any if scope.output else EMPTY)
+def classify_dict(name: str, annotation: Any, container: type, scope: Scope) -> Param:
+    args = typing.get_args(annotation)
+    if container is collections.Counter:
+        key_type, value_type = (args or (str,))[0], int
+    else:
+        key_type, value_type = args or (str, Any if scope.output else EMPTY)
     key = build_param(name, key_type, scope=scope)
     if key.kind not in KEY_KINDS:
         raise UnsupportedTypeError(
             f"Parameter '{name}': {type_name(key_type)} can't be a mapping's key here. Use str, int or an Enum."
         )
     item = build_param(name, value_type, scope=scope)
-    return Param(name, "dict", item.base_type, item=item, key=key, container=dict)
+    factory = default_factory(name, value_type) if container is collections.defaultdict and not scope.output else None
+    return Param(name, "dict", item.base_type, item=item, key=key, container=container, factory=factory)
+
+
+def default_factory(name: str, value_type: Any) -> Any:
+    plain, _ = unwrap(value_type)
+    factory = typing.get_origin(plain) or plain
+    if factory in FACTORIES:
+        return factory
+    shown = "without a value type" if value_type is EMPTY else f"of {type_name(plain)}"
+    raise UnsupportedTypeError(
+        f"Parameter '{name}': a defaultdict {shown} has no default to start from. "
+        "Use a value type such as int, str or list, as in defaultdict[str, int]."
+    )
 
 
 def classify_list(name: str, annotation: Any, container: type, scope: Scope) -> Param:

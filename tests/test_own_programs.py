@@ -9,13 +9,16 @@ import zipfile
 from contextlib import closing
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
+from typing import NamedTuple
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, ConversionError
 from anyface.commands import cli_command
 from anyface.output import guess_suffix
-from anyface.results import file_block
+from anyface.results import file_block, result_parts
 from anyface.web import WebApp
 
 
@@ -56,7 +59,7 @@ def test_a_failed_check_in_a_model_is_an_input_error_everywhere(body, message, c
     assert message in capsys.readouterr().err
     form = f"ratio.top={body['top']}&ratio.bottom={body['bottom']}".encode()
     with closing(WebApp([spec], "Tool")) as web:
-        page = web.handle_post("/run/share", "application/x-www-form-urlencoded", form)
+        page = post_form(web, "/run/share", "application/x-www-form-urlencoded", form)
     assert 'class="field-error"' in page.body.decode()
     assert message.replace("'", "&#x27;") in page.body.decode()
 
@@ -109,7 +112,7 @@ def test_an_optional_group_with_a_checkbox_can_stay_empty_in_the_web_form():
             (b"trim.colour=red&trim.shiny=on&pair.2=4", [Trim("red", True), (False, 4)]),
         ):
             web.jobs.clear()
-            web.handle_post("/run/paint", "application/x-www-form-urlencoded", form)
+            post_form(web, "/run/paint", "application/x-www-form-urlencoded", form)
             (job,) = web.jobs.values()
             assert job.run.result == expected
 
@@ -141,7 +144,7 @@ def test_spaces_in_the_lines_of_a_web_list_are_kept():
     _, spec = only_spec(rows)
     with closing(WebApp([spec], "Tool")) as web:
         form = b"maze=++%23%0D%0A+%23+%0D%0A%0D%0A+++&numbers=+1+%0D%0A++%0D%0A2"
-        web.handle_post("/run/rows", "application/x-www-form-urlencoded", form)
+        post_form(web, "/run/rows", "application/x-www-form-urlencoded", form)
         (job,) = web.jobs.values()
         assert job.run.result == [["  #", " # ", "   "], [1, 2]]
 
@@ -154,7 +157,7 @@ def test_inputs_that_clash_on_the_command_line_are_named_in_one_line():
     with pytest.raises(SystemExit, match=r"^anyface: paint\(\): two inputs would both use the option --no-color\."):
         app.run([], prog="tool")
     with closing(WebApp([spec], "Tool")) as web:
-        web.handle_post("/run/paint", "application/x-www-form-urlencoded", b"color=on")
+        post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"color=on")
         (job,) = web.jobs.values()
         assert job.run.result is True
 
@@ -168,6 +171,22 @@ def test_help_in_any_language_survives_an_old_code_page(tmp_path):
     )
     assert done.returncode == 0, done.stderr
     assert "नमस्ते 名前 👩" in done.stdout.decode()
+
+
+def test_a_tool_prints_its_own_version_when_run_as_a_script(tmp_path):
+    script = tmp_path / "app.py"
+    script.write_text(
+        "from anyface import App\n\n"
+        "app = App(title='Image tools', version='2.1')\n\n"
+        "@app\n"
+        "def resize(width: int = 800) -> int:\n"
+        "    return width\n\n"
+        'if __name__ == "__main__":\n'
+        "    app.run()\n"
+    )
+    done = subprocess.run([sys.executable, str(script), "--version"], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().strip() == "app.py 2.1"
 
 
 def test_a_sound_is_offered_as_a_wav_file():
@@ -209,6 +228,91 @@ def test_returned_avif_shows_as_picture_and_m4a_gets_a_player():
     assert '<img src="result.avif"' in file_block(b"picture", lambda result, name: link(result, "result.avif"))
     assert '<audio controls src="result.m4a">' in file_block(b"sound", lambda result, name: link(result, "result.m4a"))
     assert "<img" not in file_block(b"picture", lambda result, name: link(result, "result.heic"))
+
+
+def test_download_links_say_the_size_of_the_file_and_keep_its_name(tmp_path):
+    def link(result, name):
+        return "/download/1", name or (result.name if isinstance(result, Path) else "result.bin")
+
+    report = tmp_path / "report.pdf"
+    report.write_bytes(bytes(40 * 1024))
+    assert 'download="report.pdf">Download report.pdf (40 KB)</a>' in file_block(report, link)
+
+    contents = bytes(1_500_000)
+    read_to_the_end = io.BytesIO(contents)
+    read_to_the_end.seek(0, io.SEEK_END)
+    for result in (contents, bytearray(contents), io.BytesIO(contents), read_to_the_end):
+        assert 'download="result.bin">Download result.bin (1.4 MB)</a>' in file_block(result, link)
+    assert read_to_the_end.tell() == len(contents)
+
+    assert 'download="result.csv">Download CSV (9 B)</a>' in result_parts([{"a": 1}], link)
+
+
+@pytest.mark.parametrize(
+    ("size", "shown"),
+    [(0, "0 B"), (1023, "1023 B"), (1024, "1 KB"), (1536, "1.5 KB"), (1024**2 - 1, "1 MB"), (1024**2, "1 MB")],
+)
+def test_file_sizes_are_easy_to_read(size, shown):
+    assert f"({shown})</a>" in file_block(bytes(size), lambda result, name: ("/download/1", "result.bin"))
+
+
+@dataclass
+class City:
+    name: str
+    people: int
+
+
+class Town(NamedTuple):
+    name: str
+    people: int
+
+
+class Pair(NamedTuple):
+    first: object
+    second: object
+
+
+def city_model(name: str, people: int):
+    model = pytest.importorskip("pydantic").create_model("CityModel", name=(str, ...), people=(int, ...))
+    return model(name=name, people=people)
+
+
+def named_link(result, name):
+    return "/download/1", name or "result.bin"
+
+
+@pytest.mark.parametrize("make", [City, Town, city_model])
+def test_a_list_of_objects_with_fields_shows_as_a_table_with_a_csv(make):
+    offered = []
+
+    def link(result, name):
+        offered.append(result)
+        return named_link(result, name)
+
+    shown = result_parts([make("<Oslo>", 700_000), make("Lima", 10_000_000)], link)
+    assert '<th scope="col" dir="auto">name</th><th scope="col" dir="auto" class="number">people</th>' in shown
+    assert '<td dir="auto">&lt;Oslo&gt;</td><td class="number" dir="auto">700000</td>' in shown
+    assert 'download="result.csv">Download CSV' in shown
+    assert offered == [b"\xef\xbb\xbfname,people\r\n<Oslo>,700000\r\nLima,10000000\r\n"]
+
+
+def test_a_list_of_objects_and_a_file_still_shows_the_file():
+    shown = result_parts([City("Oslo", 700_000), b"contents"], named_link)
+    assert 'download="result.bin"' in shown and "<table>" not in shown
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        City("Oslo", 700_000),
+        Pair(City("Oslo", 700_000), City("Lima", 10_000_000)),
+        [City("Oslo", 700_000), Ratio(1, 2)],
+        [City("Oslo", 700_000), "Lima"],
+        [City, City],
+    ],
+)
+def test_objects_that_are_not_rows_stay_as_text(result):
+    assert "<table>" not in result_parts(result, named_link)
 
 
 def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():
