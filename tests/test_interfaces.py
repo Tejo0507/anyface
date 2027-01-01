@@ -446,6 +446,15 @@ def test_web_dict_tables_only_split_the_first_level():
     assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
 
 
+def test_web_dict_with_very_many_tables_is_shown_as_json():
+    result = {f"customer {number}": [{"id": number}] for number in range(21)}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+    names = []
+    result.popitem()
+    page = result_parts(result, lambda contents, name: (names.append(name) or "/download/x", name))
+    assert page.count("<table>") == len(names) == 20
+
+
 def test_web_dict_tables_use_readable_names_and_escape_headings():
     app = App()
 

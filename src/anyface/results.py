@@ -15,6 +15,7 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".av
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
+MAX_DICT_TABLES = 20
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
@@ -35,12 +36,13 @@ def result_parts(result: Any, link: Linker) -> str:
     if isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
     if isinstance(result, dict):
-        # Keep records and mappings on their normal JSON path, even if they define to_dict.
         tables = {
             key: rows
             for key, item in result.items()
             if not isinstance(item, Mapping) and not has_fields(item) and (rows := table_rows(item)) is not None
         }
+        if len(tables) > MAX_DICT_TABLES:
+            tables = {}
         if not tables and not any(is_file_result(item) for item in result.values()):
             return text_block(result)
         parts = []
