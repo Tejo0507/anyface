@@ -42,7 +42,7 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
     section: str | None = None
     numpy_style = False
     entry_indent: int | None = None
-    current: str | None = None
+    current: list[str] = []
     skip_numpy_underline = False
 
     for index, line in enumerate(lines):
@@ -58,18 +58,19 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
         sphinx = SPHINX_PARAM.match(stripped)
         if sphinx or (SPHINX_FIELD.match(stripped) and (section == "sphinx" or not line[:1].isspace())):
             section = "sphinx"
-            current = sphinx["name"] if sphinx else None
+            current = [sphinx["name"]] if sphinx else []
             if sphinx:
                 help_by_name[sphinx["name"]] = sphinx["text"].strip()
             continue
         if section == "sphinx":
             if current and stripped:
-                help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
+                for name in current:
+                    help_by_name[name] = f"{help_by_name[name]} {stripped}".strip()
             continue
 
         if header in PARAM_SECTIONS | OTHER_SECTIONS and (stripped.endswith(":") or underlined):
             section = "examples" if header in {"example", "examples"} else header
-            numpy_style, entry_indent, current = underlined, None, None
+            numpy_style, entry_indent, current = underlined, None, []
             skip_numpy_underline = underlined and not stripped.endswith(":")
             continue
         if section is None:
@@ -86,10 +87,13 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
             entry_indent = indent
         match = (NUMPY_PATTERN if numpy_style else ENTRY_PATTERN).match(stripped)
         if indent == entry_indent and match:
-            current = match["name"]
-            help_by_name[current] = "" if numpy_style else match["text"].strip()
+            names = stripped.split(":", 1)[0] if numpy_style else match["name"]
+            current = [part.strip().lstrip("*") for part in names.split(",")]
+            for name in current:
+                help_by_name[name] = "" if numpy_style else match["text"].strip()
         elif current:
-            help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
+            for name in current:
+                help_by_name[name] = f"{help_by_name[name]} {stripped}".strip()
 
     example_text = textwrap.dedent("\n".join(examples)).strip("\n")
     return "\n".join(intro).strip(), help_by_name, example_text
