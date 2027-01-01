@@ -58,14 +58,13 @@ def create_mcp(
         version = None
     server = kind(title, **options)
     if version:
-        # Older FastMCP has no version argument; the low-level server does.
         server._mcp_server.version = version
     shared = runner or Runner()
     for spec in specs:
         server.add_tool(
             make_tool(spec, shared, access),
             name=spec.name,
-            description=spec.description or spec.name,
+            description=spec.description_with_examples or spec.name,
             annotations=tool_annotations(spec),
         )
     return server
