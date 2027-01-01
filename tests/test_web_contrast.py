@@ -1,5 +1,3 @@
-"""The web form's light and dark themes keep text readable (issue #285)."""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +23,7 @@ def _themes() -> list[tuple[str, dict[str, str]]]:
     assert len(blocks) >= 2, "page.html must define light and dark :root themes"
     return [
         (label, dict(re.findall(r"(--[a-z-]+):\s*(#[0-9a-fA-F]{6})", block)))
-        for label, block in zip(("light", "dark"), blocks)
+        for label, block in zip(("light", "dark"), blocks, strict=False)
     ]
 
 
@@ -45,9 +43,7 @@ def test_theme_text_colors_meet_wcag_aa():
         for fg, bg in PAIRS:
             assert fg in colors and bg in colors, f"{label}: missing {fg} or {bg}"
             ratio = _contrast(colors[fg], colors[bg])
-            assert ratio >= MIN_CONTRAST, (
-                f"{label}: {fg} on {bg} has contrast {ratio:.2f} < {MIN_CONTRAST}"
-            )
+            assert ratio >= MIN_CONTRAST, f"{label}: {fg} on {bg} has contrast {ratio:.2f} < {MIN_CONTRAST}"
 
 
 def test_contrast_formula_rejects_low_contrast_pair():

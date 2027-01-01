@@ -11,13 +11,10 @@
 <div align="center">
 
 [![][pypi-shield]][pypi-link]
-[![][ci-shield]][ci-link]
-[![][stars-shield]][stars-link]
 [![][python-shield]][python-link]
 [![][deps-shield]][deps-link]
 [![][mcp-shield]][mcp-link]
-[![][license-shield]][license-link]
-[![][status-shield]]()
+[![Listed in Awesome MCP Servers][mcp-list-shield]][mcp-list-link]
 
 </div>
 
@@ -163,7 +160,7 @@ Under each result, the web form shows the same call as a command line, and as a 
 
 `--timeout SECONDS`, `--max-runs N` and `--max-upload-mb MB` limit how long a function may take, how many run at once and how large a request may be. The [command line page](https://tejo0507.github.io/anyface/cli/#server-options) lists every option.
 
-A result that is a list of dicts with the same keys, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
+A result that is a list of dicts with the same keys, a list of dataclasses, Pydantic models or named tuples with the same fields, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
 
 Add `--reload` to `--web`, `--api` or both while you are building a tool. The server restarts on the same host, port and token whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save instead of exiting. `--reload` does not work with `--mcp`, because MCP clients start and restart a stdio server themselves.
 
@@ -578,23 +575,20 @@ anyface is [MIT][license-link] licensed. Copyright © 2026 Tejo Sridhar M V S.
 [architecture-link]: https://tejo0507.github.io/anyface/architecture/
 [migration-link]: https://tejo0507.github.io/anyface/migration/
 [deploy-link]: https://tejo0507.github.io/anyface/deploy/
-[stars-shield]: https://img.shields.io/github/stars/Tejo0507/anyface?style=flat-square&label=stars
 [stars-link]: https://github.com/Tejo0507/anyface/stargazers
 [good-first-issue-link]: https://github.com/Tejo0507/anyface/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22
 [help-wanted-link]: https://github.com/Tejo0507/anyface/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22
 [new-issue-link]: https://github.com/Tejo0507/anyface/issues/new/choose
 [discussions-link]: https://github.com/Tejo0507/anyface/discussions
-[ci-shield]: https://img.shields.io/github/actions/workflow/status/Tejo0507/anyface/ci.yml?branch=main&label=CI&style=flat-square
-[ci-link]: https://github.com/Tejo0507/anyface/actions/workflows/ci.yml
 [python-shield]: https://img.shields.io/badge/python-3.10%20to%203.14-3776AB?style=flat-square&logo=python&logoColor=white
 [python-link]: https://www.python.org/downloads/
 [deps-shield]: https://img.shields.io/badge/core%20dependencies-none-2ea44f?style=flat-square
 [deps-link]: https://github.com/Tejo0507/anyface/blob/main/pyproject.toml
 [mcp-shield]: https://img.shields.io/badge/MCP-supported-5865F2?style=flat-square
 [mcp-link]: https://modelcontextprotocol.io/
-[license-shield]: https://img.shields.io/badge/license-MIT-blue?style=flat-square
+[mcp-list-shield]: https://sagargupta.online/awesome-mcp-servers/badge.svg
+[mcp-list-link]: https://github.com/Sagargupta16/awesome-mcp-servers
 [license-link]: https://github.com/Tejo0507/anyface/blob/main/LICENSE
 [contributing-link]: https://github.com/Tejo0507/anyface/blob/main/CONTRIBUTING.md
 [security-link]: https://github.com/Tejo0507/anyface/blob/main/SECURITY.md
-[status-shield]: https://img.shields.io/badge/status-beta-blue?style=flat-square
 [issues-link]: https://github.com/Tejo0507/anyface/issues
