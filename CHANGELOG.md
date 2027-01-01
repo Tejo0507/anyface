@@ -33,11 +33,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
 
 ### Fixed
-- Validation messages from Pydantic `ValueError` and `AssertionError` validators no longer start with `Value error, ` or `Assertion failed, `.
 - In a script with several functions, a mistake in an option shows the usage of that function.
 - A percent sign in a function's description is shown once in `--help`, not twice.
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
+- Validation messages from Pydantic `ValueError` and `AssertionError` validators no longer start with `Value error, ` or `Assertion failed, `.
 - The web form keeps empty items and line breaks in the default of a list.
 - When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
 - Reloading a quick web result shows the saved result without running the function again.
