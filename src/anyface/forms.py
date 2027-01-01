@@ -292,8 +292,12 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
 
     if param.takes_files:
         multiple = " multiple" if param.kind == "list" else ""
+        default_note = ""
+        if isinstance(param.default, Path):
+            default_note = f'<span class="help" dir="auto">{escape(param.default.name)} is used if no file is chosen.</span>'
         return (
             f'<input dir="auto" type="file" {attributes}{multiple}{required}>'
+            default_note
             '<span class="field-error upload-warning" role="alert"></span>'
         )
     if param.kind in ("choice", "bool"):
