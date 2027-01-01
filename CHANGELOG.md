@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A choice can be written with dashes for its underscores, as in `EXTRA-LARGE` for `EXTRA_LARGE`, in every interface. An exact spelling still wins, and a spelling that could mean two choices is an error.
 - `App(version=...)` is the version that MCP clients see.
 - Docstring examples appear in the REST API docs and in MCP tool descriptions.
 - The running page in the web form says how long a function may run, such as "Stops after 10 seconds", using the shorter of the function and server limits.
