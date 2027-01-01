@@ -68,19 +68,19 @@ def run_target(argv: list[str]) -> Any:
         for name in names:
             func = getattr(module, name, None)
             if not callable(func):
-                available = [func.__name__ for func in public_functions(module)]
+                available = [name for name, _ in named_functions(module)]
                 raise SystemExit(missing_function_message(source, name, available))
             try:
-                app(func)
+                app(func, name=name)
             except (UnsupportedTypeError, ValueError) as error:
                 reason = str(error).removeprefix(f"{name}()").lstrip(": ")
                 raise SystemExit(f"anyface: can't use {name}(): {reason}") from None
     else:
-        for func in public_functions(module):
+        for name, func in named_functions(module):
             try:
-                app(func)
+                app(func, name=name)
             except (UnsupportedTypeError, ValueError) as error:
-                print(f"anyface: skipping {func.__name__}(): {error}", file=sys.stderr)
+                print(f"anyface: skipping {name}(): {error}", file=sys.stderr)
         if not app.specs:
             raise SystemExit(f"anyface: no usable functions found in '{source}'.")
 
@@ -159,6 +159,16 @@ def missing_function_message(source: str, name: str, available: Sequence[str]) -
     if match is not None:
         message += f" Did you mean '{match}'?"
     return message
+
+
+def named_functions(module: ModuleType) -> list[tuple[str, Callable[..., Any]]]:
+    named: dict[int, tuple[str, Callable[..., Any]]] = {}
+    for name, func in vars(module).items():
+        if not (inspect.isfunction(func) and func.__module__ == module.__name__ and not name.startswith("_")):
+            continue
+        if id(func) not in named or name == func.__name__:
+            named[id(func)] = (name, func)
+    return list(named.values())
 
 
 def public_functions(module: ModuleType) -> list[Callable[..., Any]]:
