@@ -195,3 +195,18 @@ def test_without_an_app_version_the_openapi_page_keeps_its_default(options):
     info = client_for(size, **options).get("/openapi.json").json()["info"]
     assert info["title"] == "Tool"
     assert isinstance(info["version"], str) and info["version"]
+
+
+def test_non_utf8_json_body_returns_clear_error():
+    def greet(name: str) -> str:
+        return name
+
+    response = client_for(greet).post(
+        "/greet",
+        content='{"name": "café"}'.encode("latin-1"),
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    message = response.json()["detail"][0]["msg"]
+    assert "UTF-8" in message
+    assert "codec" not in message
