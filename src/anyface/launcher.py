@@ -125,14 +125,29 @@ def split_target(target: str) -> tuple[str, list[str]]:
     return source, [name.strip() for name in names.split(",") if name.strip()]
 
 
+def folder_message(source: str) -> str:
+    return f"anyface: '{source}' is a folder. Name a file in it, such as: anyface {source}/tools.py"
+
+
 def load(source: str) -> ModuleType:
     if not source.endswith(".py"):
+        if Path(source).is_dir() and not (Path(source) / "__init__.py").is_file():
+            raise SystemExit(folder_message(source))
         try:
             return importlib.import_module(source)
         except ImportError as error:
+            if Path(f"{source}.py").is_file():
+                raise SystemExit(
+                    f"anyface: can't import '{source}'. Did you mean '{source}.py'? "
+                    f"Try: anyface {source}.py"
+                ) from None
+            if Path(source).is_dir():
+                raise SystemExit(folder_message(source)) from None
             raise SystemExit(f"anyface: can't import '{source}' ({error}).") from None
 
     path = Path(source).resolve()
+    if path.is_dir():
+        raise SystemExit(folder_message(source))
     if not path.is_file():
         raise SystemExit(f"anyface: file not found: {source}")
 
