@@ -20,6 +20,7 @@ TRUE_WORDS = {"true", "yes", "y", "1", "on"}
 FALSE_WORDS = {"false", "no", "n", "0", "off"}
 DATETIME_FRACTION = re.compile(r"^(\d{4}-\d{2}-\d{2}.\d{2}:\d{2}:\d{2})[.,]([0-9]+)")
 DATE_THEN_OFFSET = re.compile(r"^(\d{4}-\d{2}-\d{2}|\d{8})[+\-Zz]")
+DATE_FORM = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$")
 TIME_FRACTION = re.compile(r"^(\d{2}:\d{2}:\d{2})[.,]([0-9]+)")
 CLOCK_DURATION = re.compile(r"^(?:(?P<d>\d+) days?, )?(?P<h>\d+):(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d(?:\.\d+)?))?$")
 ISO_DURATION = re.compile(
@@ -121,6 +122,17 @@ def to_path(value: Any) -> Path:
     return Path(value)
 
 
+def missing_day(value: str) -> bool:
+    match = DATE_FORM.match(value)
+    if match is None:
+        return False
+    try:
+        date(int(match[1]), int(match[2]), int(match[3]))
+    except ValueError:
+        return True
+    return False
+
+
 def to_datetime(value: Any) -> datetime:
     if isinstance(value, datetime):
         return value
@@ -134,6 +146,8 @@ def to_datetime(value: Any) -> datetime:
     try:
         return datetime.fromisoformat(text)
     except ValueError:
+        if missing_day(value):
+            raise ValueError(f"{quoted(value)} is a date that doesn't exist") from None
         raise ValueError(f"{quoted(value)} is not a date and time such as 2026-12-08T14:30") from None
 
 
@@ -145,6 +159,8 @@ def to_date(value: Any) -> date:
     try:
         return date.fromisoformat(value)
     except ValueError:
+        if missing_day(value):
+            raise ValueError(f"{quoted(value)} is a date that doesn't exist") from None
         raise ValueError(f"{quoted(value)} is not a date such as 2026-12-08") from None
 
 
