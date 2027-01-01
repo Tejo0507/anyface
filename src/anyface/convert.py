@@ -392,6 +392,10 @@ def pick_choice(value: Any, choices: Sequence[Any]) -> Any:
     for choice in choices:
         if isinstance(choice, enum.Enum) and str(choice.value) == label:
             return choice
+    folded = label.replace("-", "_")
+    dashed = [choice for choice in choices if choice_label(choice).replace("-", "_") == folded]
+    if len(dashed) == 1:
+        return dashed[0]
     labels = [choice_label(choice) for choice in choices]
     message = f"{quoted(label)} is not one of: {', '.join(labels)}"
     match = closest_name(label, labels)
