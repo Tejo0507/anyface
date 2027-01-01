@@ -196,7 +196,39 @@
     field.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
       box.checked = button.dataset.checklist === "all";
     });
+    field.dispatchEvent(new Event("input"));
   });
+
+  function setupResetButtons() {
+    document.querySelectorAll("button[data-default]").forEach(function (button) {
+      var field = button.closest(".field");
+      var inputs = Array.from(field.querySelectorAll("input, textarea, select"));
+      var value = button.dataset.default;
+      var choices = field.matches('[role="group"]') ? JSON.parse(value) : null;
+      var property = inputs[0].type === "checkbox" ? "checked" : "value";
+      var defaults = inputs.map(function (input) {
+        if (choices) return choices.includes(input.value);
+        if (property === "checked") return value === "true";
+        var copy = input.cloneNode(true);
+        copy.value = value;
+        return copy.value;
+      });
+
+      function update() {
+        button.hidden = inputs.every(function (input, i) {
+          return input[property] === defaults[i];
+        });
+      }
+
+      field.addEventListener("input", update);
+      button.addEventListener("click", function () {
+        inputs.forEach(function (input, i) { input[property] = defaults[i]; });
+        inputs[0].focus();
+        update();
+      });
+      update();
+    });
+  }
 
   function showChecklistActions() {
     document.querySelectorAll(".checklist-actions").forEach(function (actions) {
@@ -314,6 +346,7 @@
     showCopyButtons();
     showChecklistActions();
     showTodayButtons();
+    setupResetButtons();
     showImageDimensions();
     var invalid = document.querySelector("[aria-invalid]");
     if (invalid) invalid.focus();
@@ -327,6 +360,7 @@
   showCopyButtons();
   showChecklistActions();
   showTodayButtons();
+  setupResetButtons();
   showImageDimensions();
   follow(0);
 })();
