@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections.abc
 import functools
 import inspect
+import warnings
 import re
 import sys
 import typing
@@ -153,7 +154,15 @@ def build_spec(
             variadic = parameter.name
             params.append(build_variadic(parameter.name, annotation, help_text))
             continue
-        params.append(build_param(parameter.name, annotation, parameter.default, help_text))
+        param = build_param(parameter.name, annotation, parameter.default, help_text)
+        if param.has_default and param.default is not None and param.limits:
+            if problem := param.limits.problem(param.default):
+                warnings.warn(
+                    f"{name}(): default for {param.name!r} ({param.default!r}) {problem}",
+                    UserWarning,
+                    stacklevel=2,
+                )
+        params.append(param)
 
     check_flags_are_unique(name, params)
     is_generator = inspect.isgeneratorfunction(target)

@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from anyface.limits import Limits
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -366,3 +367,22 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_default_violating_limits_emits_warning():
+    def resize(quality: Annotated[int, Limits(ge=5)] = 1) -> int:
+        return quality
+
+    with pytest.warns(UserWarning, match="resize.*quality.*must be at least 5"):
+        build_spec(resize)
+
+    def tag(name: Annotated[str, Limits(min_length=3)] = "a") -> str:
+        return name
+
+    with pytest.warns(UserWarning, match="tag.*name.*at least 3"):
+        build_spec(tag)
+
+    def optional_ok(quality: Annotated[int, Limits(ge=5)] | None = None) -> int | None:
+        return quality
+
+    build_spec(optional_ok)
