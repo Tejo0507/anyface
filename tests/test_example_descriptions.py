@@ -60,3 +60,17 @@ def test_mcp_tools_get_the_examples_too():
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert 'shout "hi"' in tools["shout"].description
     assert tools["quiet"].description == "Make it quiet."
+
+
+def plain(text: str) -> str:
+    """Repeat it.
+
+    Examples:
+        plain "hi"
+    """
+    return text
+
+
+def test_examples_without_backticks_use_a_three_backtick_fence():
+    text = build_spec(plain).description_with_examples
+    assert "```text\n" in text and "````" not in text
