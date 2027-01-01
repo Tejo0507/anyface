@@ -366,3 +366,16 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_wrong_default_type_emits_warning():
+    def repeat(times: int = "three") -> int:  # type: ignore[assignment]
+        return times  # type: ignore[return-value]
+
+    with pytest.warns(UserWarning, match="times.*'three'"):
+        build_spec(repeat)
+
+    def ok_none(times: int | None = None) -> int | None:
+        return times
+
+    build_spec(ok_none)
