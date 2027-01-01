@@ -44,6 +44,9 @@ $head
     }
   }
   * { box-sizing: border-box; }
+    pre.numbered { counter-reset: line; }
+    pre.numbered .line { display: block; counter-increment: line; position: relative; padding-left: 3.5em; min-height: 1em; }
+    pre.numbered .line::before { content: counter(line); position: absolute; left: 0; width: 2.5em; text-align: right; color: var(--muted); user-select: none; }
   body {
     margin: 0;
     background: var(--bg);
