@@ -27,6 +27,7 @@ TEXT_FORMATS = {
     "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
+VALUE_KINDS = {"int", "float", "decimal", "uuid", "fraction", "complex", "zone", "ipv4", "ipv6", "ipv4network", "ipv6network", "union"}
 STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
 UNRECOGNIZED_ARGUMENTS = "unrecognized arguments: "
@@ -449,6 +450,8 @@ def describe(param: Param) -> str | None:
         parts.append(f"(format: {TEXT_FORMATS[shown.kind]})")
     elif METAVARS.get(shown.kind) == "JSON" and not has_plain_items(shown):
         parts.append("(format: JSON)")
+    elif shown.kind in VALUE_KINDS:
+        parts.append(f"({shown.words()})")
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
