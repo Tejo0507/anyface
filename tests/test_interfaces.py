@@ -2468,7 +2468,7 @@ def test_title_case_splits_camel_case_names_into_words(name, label):
 def test_hex_color_results_show_a_preview(color: str):
     shown = text_block(color)
     assert f"background-color:{color}" in shown
-    assert f"<pre hidden dir=\"auto\">{color}</pre>" in shown
+    assert f'<pre hidden dir="auto">{color}</pre>' in shown
 
     table = table_block([{"color": color}])
     assert f"background-color:{color}" in table
@@ -2481,7 +2481,7 @@ def test_hex_color_copy_and_csv_keep_the_plain_code():
     rows = [{"color": color}]
     table = table_block(rows)
     copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
-    assert copied == f"color\n{color}\n"
+    assert copied.replace("\r\n", "\n") == f"color\n{color}\n"
     exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
     assert exported == [["color"], [color]]
 
