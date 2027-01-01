@@ -225,7 +225,8 @@ def table_cell(value: Any) -> str:
     if plain is None:
         return '<td dir="auto"></td>'
     if is_number(plain):
-        return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
+        shown = format(plain, ".12g") if isinstance(plain, float) else str(plain)
+        return f'<td class="number" dir="auto">{escape(shown)}</td>'
     text = plain if isinstance(plain, str) else dump_json(plain)
     return f'<td dir="auto">{color_swatch(text)}{linked_text(text)}</td>'
 
