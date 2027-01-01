@@ -47,6 +47,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- Large progress numbers are written out in full, such as `1048576/2000000 (52%) bytes`, on the command line and in the web form.
 - Result tables and their CSV show infinity and NaN instead of an empty cell.
 - The error for numbers such as `1,000` or `1e3` says how to write them.
 - A default of the wrong type, such as `times: int = "three"`, gives a warning when the function is registered.
