@@ -1,3 +1,4 @@
+import math
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
@@ -7,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from anyface.convert import read_json, to_float
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -369,14 +371,12 @@ def test_lists_of_choices_and_dates():
 
 
 def test_float_overflow_raises_too_large():
-    import math
-    import pytest
-    from anyface.convert import to_float
-
     assert to_float("3.14") == 3.14
     assert math.isinf(to_float("inf"))
     assert math.isinf(to_float("-inf"))
-    with pytest.raises(ValueError, match="too large"):
+    with pytest.raises(ValueError, match="is too large"):
         to_float("1e400")
-    with pytest.raises(ValueError, match="too large"):
+    with pytest.raises(ValueError, match="is too large"):
         to_float("-1e400")
+    with pytest.raises(ValueError, match="is too large"):
+        read_json('{"x": 1e999}')

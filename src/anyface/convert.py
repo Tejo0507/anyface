@@ -63,12 +63,16 @@ def to_float(value: Any) -> float:
         try:
             result = float(value)
         except OverflowError:
-            raise ValueError(f"{quoted(value)} is too large for a float") from None
+            raise ValueError(f"{quoted(value)} is too large") from None
         except ValueError:
             pass
         else:
-            if math.isinf(result) and isinstance(value, str) and value.strip().lstrip("+-").lower() not in ("inf", "infinity"):
-                raise ValueError(f"{quoted(value)} is too large for a float")
+            if (
+                math.isinf(result)
+                and isinstance(value, str)
+                and value.strip().lstrip("+-").lower() not in ("inf", "infinity")
+            ):
+                raise ValueError(f"{quoted(value)} is too large")
             return result
     raise ValueError(f"{quoted(value)} is not a number")
 
@@ -353,9 +357,16 @@ def reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not valid JSON")
 
 
+def finite_float(text: str) -> float:
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"{quoted(text)} is too large")
+    return value
+
+
 def read_json(text: str | bytes) -> Any:
     try:
-        return json.loads(text, parse_constant=reject_constant)
+        return json.loads(text, parse_constant=reject_constant, parse_float=finite_float)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
     except json.JSONDecodeError as error:
