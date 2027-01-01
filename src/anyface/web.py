@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from anyface.commands import cli_command, curl_command
+from anyface.convert import closest_name
 from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
 from anyface.network import check_port_free, display_host, local_url, other_devices_note, port_message, proxy_note
@@ -310,7 +311,7 @@ class WebApp:
             return self.job_page(path[6:], self.browser_id(cookies))
         if path == "/favicon.ico":
             return Response(204, b"")
-        return not_found(self.root)
+        return not_found(self.root, path, list(self.specs))
 
     def body_limit(self, path: str) -> int:
         return MAX_LOGIN_BYTES if self.local_path(path) == "/login" else self.max_body
@@ -340,7 +341,7 @@ class WebApp:
                 return self.log_out(secure)
             spec = self.specs.get(path.removeprefix("/run/")) if path.startswith("/run/") else None
             if spec is None:
-                return not_found(self.root)
+                return not_found(self.root, path, list(self.specs))
             browser = self.browser_id(cookies)
             values, errors = read_inputs(spec, fields, files, self.server_paths)
             if errors:
@@ -383,7 +384,7 @@ class WebApp:
     def job_page(self, token: str, browser: str | None = None) -> Response:
         job = self.jobs.get(token)
         if job is None:
-            return not_found(self.root)
+            return not_found(self.root, path, list(self.specs))
         return self.finished_page(job, browser) if job.finished.is_set() else self.running_page(job)
 
     def finished_page(self, job: Job, browser: str | None = None) -> Response:
@@ -541,7 +542,7 @@ class WebApp:
     def download(self, token: str) -> Response:
         download = self.downloads.get(token)
         if download is None or not download[0].is_file():
-            return not_found(self.root)
+            return not_found(self.root, path, list(self.specs))
         file, name = download
         content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
         disposition = f"attachment; filename*=UTF-8''{quote(name)}"
@@ -618,16 +619,17 @@ def clean_path(path: str) -> str:
     return unquote(path.split("?")[0])
 
 
-def not_found(root: str = "") -> Response:
+def not_found(root: str = "", path: str = "", names: Sequence[str] = ()) -> Response:
+    close = closest_name(path[5:], list(names)) if path.startswith("/run/") else None
+    hint = f'<p>Did you mean <a href="{escape(root)}/run/{quote(close)}">{escape(close)}</a>?</p>' if close else ""
     return page(
-        "Not found", f'<h1 dir="auto">Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404
+        "Not found", f'<h1 dir="auto">Not found</h1>{hint}<p><a href="{escape(root)}/">Back to the start</a></p>', status=404
     )
 
 
 class FormServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
-    request_queue_size = 128
 
 
 def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
