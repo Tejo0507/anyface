@@ -5,6 +5,7 @@ import contextlib
 import errno
 import os
 import re
+import shutil
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
@@ -13,9 +14,9 @@ from anyface.convert import choice_label, closest_name, duration_text, range_tex
 from anyface.errors import ConversionError, Key
 from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
-from anyface.progress import Progress, progress_text
+from anyface.progress import Progress, progress_line, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
-from anyface.spec import FunctionSpec, option_name
+from anyface.spec import FunctionSpec, legacy_option_name, option_name
 
 COMMAND_DEST = "anyface command"
 TEXT_FORMATS = {
@@ -104,8 +105,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
     else:
         args, extras = parser.parse_known_args(argv)
         command = getattr(args, COMMAND_DEST)
-        spec = next(s for s in specs if s.cli_name == command)
-        command_parser = parser.command_parsers[command]
+        spec = next(s for s in specs if command in (s.cli_name, s.name))
+        command_parser = parser.command_parsers[spec.cli_name]
         if extras:
             command_parser.error(f"unrecognized arguments: {' '.join(extras)}")
     values, errors = read_values(spec, args)
@@ -290,11 +291,11 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
 
     def report(done: float, total: float | None, message: str) -> None:
         nonlocal shown
-        line = f"anyface: {progress_text(done, total, message)}"
         if live:
+            line = progress_line(done, total, message, shutil.get_terminal_size().columns)
             print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
         else:
-            print(line, file=sys.stderr)
+            print(f"anyface: {progress_text(done, total, message)}", file=sys.stderr)
         shown = True
 
     try:
@@ -323,6 +324,7 @@ def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = Non
     for spec in specs:
         command = commands.add_parser(
             spec.cli_name,
+            aliases=[spec.name] if spec.name != spec.cli_name else [],
             help=escape_help(spec.summary),
             description=escape_description(spec.description),
             epilog=escape_description(help_epilog(spec)),
@@ -383,7 +385,15 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
                 options["nargs"] = "*" if param.variadic else "+"
             parser.add_argument(param.name, default=param.default if param.variadic else None, **options)
         else:
-            add_option(parser, option_name(param), param, param.name, param.required, param.default)
+            add_option(
+                parser,
+                option_name(param),
+                param,
+                param.name,
+                param.required,
+                param.default,
+                legacy_option_name(param),
+            )
 
 
 def add_model_options(group: Any, param: Param, prefix: str, owner: str, required: bool) -> None:
@@ -392,22 +402,43 @@ def add_model_options(group: Any, param: Param, prefix: str, owner: str, require
         if field.kind == "model":
             add_model_options(group, field, dest, f"{owner}_{field.name}", required and field.required)
         else:
-            add_option(group, option_name(field, owner), field, dest, required and field.required, None)
+            add_option(
+                group,
+                option_name(field, owner),
+                field,
+                dest,
+                required and field.required,
+                None,
+                legacy_option_name(field, owner),
+            )
 
 
-def add_option(parser: Any, flag: str, param: Param, dest: str, required: bool, default: Any) -> None:
+def add_option(
+    parser: Any,
+    flag: str,
+    param: Param,
+    dest: str,
+    required: bool,
+    default: Any,
+    alias: str | None = None,
+) -> None:
     default = None if required else default
     if param.kind == "bool":
-        parser.add_argument(
+        action = parser.add_argument(
             flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
         )
+        if alias:
+            parser._option_string_actions[alias] = action
+            parser._option_string_actions["--no-" + alias[2:]] = action
         return
     options = value_options(param)
     if param.kind == "dict":
         options.update(action=PairsAction, nargs="+", metavar="KEY=VALUE")
     elif param.kind == "list":
         options["nargs"] = "+" if required else "*"
-    parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    action = parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    if alias:
+        parser._option_string_actions[alias] = action
 
 
 def value_options(param: Param) -> dict[str, Any]:
@@ -429,7 +460,7 @@ class FlagAction(argparse.Action):
         super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
 
     def __call__(self, parser: Any, namespace: Any, values: Any, option_string: str | None = None) -> None:
-        setattr(namespace, self.dest, option_string == self.option_strings[0])
+        setattr(namespace, self.dest, not str(option_string).startswith(self.option_strings[1]))
 
     def format_usage(self) -> str:
         return " | ".join(self.option_strings)
@@ -452,12 +483,11 @@ def describe(param: Param) -> str | None:
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
-    if limits:
-        parts.append(f"({limits})")
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
-    if default:
-        parts.append(f"(default: {default})")
+    meta = [part for part in (limits, f"default: {default}" if default else "") if part]
+    if meta:
+        parts.append(f"({', '.join(meta)})")
     return escape_help(" ".join(parts)) or None
 
 

@@ -27,12 +27,12 @@ from urllib.parse import quote, unquote
 from anyface.commands import cli_command, curl_command
 from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
-from anyface.network import check_port_free, display_host, local_url, port_message, proxy_note
+from anyface.network import check_port_free, display_host, local_url, other_devices_note, port_message, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
 from anyface.progress import progress_text
-from anyface.results import error_box, result_parts
+from anyface.results import error_box, linked_text, result_parts
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
     bearer_token,
@@ -74,6 +74,7 @@ OPEN_PATHS = {"/login", "/logout", "/favicon.ico", "/health"}
 SECURITY_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
+    ("X-Robots-Tag", "noindex"),
     ("Referrer-Policy", "same-origin"),
     (
         "Content-Security-Policy",
@@ -202,9 +203,11 @@ class WebApp:
         max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
         allowed_hosts: Sequence[str] = (),
         allow_server_paths: bool = False,
+        description: str | None = None,
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
+        self.description = description
         self.root = clean_root_path(root_path)
         self.command = list(command) if command else None
         self.api_url = api_url
@@ -462,7 +465,9 @@ class WebApp:
         notice: str = "",
     ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
-        description = f'<p class="description" dir="auto">{escape(spec.description)}</p>' if spec.description else ""
+        description = (
+            f'<p class="description" dir="auto">{linked_text(spec.description)}</p>' if spec.description else ""
+        )
         alert = f'<p class="field-error" role="alert">{escape(notice)}</p>' if notice else ""
         examples = (
             f'<section class="examples"><h2>Examples</h2><pre dir="ltr">{escape(spec.examples)}</pre></section>'
@@ -480,16 +485,22 @@ class WebApp:
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{examples}{result_html}{self.recent_runs(browser)}<script>{PAGE_SCRIPT}</script>"
         )
-        response = self.page(title_case(spec.name), body)
+        response = self.page(self.tab_title(title_case(spec.name)), body)
         if browser:
             response.headers += (("Cache-Control", "private, no-store"),)
         return response
+
+    def tab_title(self, name: str) -> str:
+        return self.title if name == self.title else f"{name} - {self.title}"
 
     def page(self, title: str, body: str, head: str = "") -> Response:
         footer = ""
         if self.token:
             action = f"{escape(self.root)}/logout"
             footer = f'<form method="post" action="{action}"><button type="submit">Log out</button></form>'
+        if self.api_url:
+            docs = f"{escape(self.root)}/api/docs"
+            footer += f'<a class="api-docs" href="{docs}">REST API docs</a>'
         return page(title, body, head=head, footer=footer)
 
     def running_page(self, job: Job) -> Response:
@@ -512,7 +523,7 @@ class WebApp:
             f"<script>{PAGE_SCRIPT}</script>"
         )
         refresh = f'<noscript><meta http-equiv="refresh" content="{REFRESH_SECONDS}"></noscript>'
-        return self.page(name, body, head=refresh)
+        return self.page(self.tab_title(name), body, head=refresh)
 
     def index_page(self) -> Response:
         links = "".join(
@@ -520,8 +531,10 @@ class WebApp:
             f'{escape(title_case(spec.name))}<span dir="auto">{escape(spec.summary)}</span></a>'
             for spec in self.specs.values()
         )
+        intro = f'<p class="description" dir="auto">{linked_text(self.description)}</p>' if self.description else ""
         body = (
-            f'<h1 dir="auto">{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+            f'<h1 dir="auto">{escape(self.title)}</h1>{intro}'
+            f'<nav class="card functions" aria-label="Functions">{links}</nav>'
         )
         return self.page(self.title, body)
 
@@ -614,6 +627,7 @@ def not_found(root: str = "") -> Response:
 class FormServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+    request_queue_size = 128
 
 
 def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
@@ -731,6 +745,7 @@ def app_from(
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        description=options.description,
     )
 
 
@@ -745,7 +760,8 @@ def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     warn_if_public(options.host, "web form", protected=options.token is not None)
     port = server.server_address[1]
     print(
-        f"anyface: web form running at http://{display_host(options.host)}:{port}  (Ctrl+C to stop)"
+        f"anyface: web form running at {local_url(options.host, port)}"
+        f"{other_devices_note(options.host, port)}  (Ctrl+C to stop)"
         f"{proxy_note(app.root)}",
         flush=True,
     )
@@ -774,7 +790,7 @@ def start_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     url = local_url(options.host, server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
     thread.start()
-    print(f"anyface: web form running at {url}")
+    print(f"anyface: web form running at {url}{other_devices_note(options.host, server.server_address[1])}")
 
     def stop() -> None:
         server.shutdown()

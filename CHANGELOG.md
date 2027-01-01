@@ -5,6 +5,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- JSON results in the web form have colors for names, text and numbers.
+- `App(description=...)` shows a text on the start page of the web form and in the API docs.
+- Web addresses in descriptions and help texts are links in the web form.
+- Result tables in the web form can be copied as Markdown.
+- The browser tab shows the name of the function and of the tool.
+- With `--web --api`, the web form links to the API docs.
+- The web form asks search engines not to list it.
+- A function can be called by its Python name on the command line, so `add_images` works as well as `add-images`.
+- A misspelled field in the REST API or MCP gets a suggestion, such as `did you mean 'width'?`
+- The terminal shows a progress bar when the total is known.
+- `App(version=...)` is the version that MCP clients see.
+- Docstring examples appear in the REST API docs and in MCP tool descriptions.
 - The running page in the web form says how long a function may run, such as "Stops after 10 seconds", using the shorter of the function and server limits.
 - The web form shows tables in a returned dictionary under their keys, each with its own CSV download.
 - The web form lists the five most recent runs from this browser, with their time and status.
@@ -43,7 +55,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The web form answers many people at the same moment instead of letting some connections time out.
+- A wide result table in the web form can be scrolled with the keyboard.
+- Listening on `0.0.0.0` shows an address that works on this computer, and one for other devices in the network.
+- The option for a parameter named after a Python keyword, such as `class_`, is `--class`. `--class-` still works.
+- A key given twice in a dict parameter is refused instead of dropped.
+- The REST API refuses JSON that has the same name twice, instead of silently using the last one.
+- JSON that is not UTF-8 is refused with a clear message.
+- Result tables and their CSV show infinity and NaN instead of an empty cell.
+- The error for numbers such as `1,000` or `1e3` says how to write them.
+- A default of the wrong type, such as `times: int = "three"`, gives a warning when the function is registered.
+- The web form no longer selects the first choice when the default is not one of the choices.
+- A default that is not one of the choices gives a warning when the function is registered.
+- A default outside its own limits gives a warning when the function is registered.
+- `Limits` that no value can meet, such as `ge=5, le=1`, are refused when the function is registered.
 - The web form answers `PUT`, `DELETE`, `PATCH` and `OPTIONS` with 405 and an `Allow` header, in its own page style, instead of Python's default error page.
+- Result table cells preserve line breaks while still wrapping long text.
 - A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.
 - Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
 - Names such as `maxWidth` and `userID` are split into words in the web form, as in "Max width" and "User ID".
@@ -57,6 +84,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The web form keeps empty items and line breaks in the default of a list.
 - When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
 - Reloading a quick web result shows the saved result without running the function again.
+- CLI `--help` combines parameter limits and default values into one pair of parentheses.
+- Numbers that overflow to infinity are rejected with a clear error instead of becoming `inf`.
+- `Literal` and `Enum` choices accept different letter case when there is a single match.
 - After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
 - Returned MP3, OGG, FLAC and MP4 bytes download as `result.mp3`, `result.ogg`, `result.flac` and `result.mp4` instead of `result.bin`.
