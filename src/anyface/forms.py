@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
 from typing import Any
+from zoneinfo import available_timezones
 
 from anyface.cli import item_text
 from anyface.convert import choice_label
@@ -192,10 +193,24 @@ def focus_target(spec: FunctionSpec, errors: dict[str, str]) -> str | None:
     return (flagged or [name for name, _ in names] or [None])[0]  # type: ignore[list-item]
 
 
+def has_zone(params: list[Param]) -> bool:
+    return any(param.kind == "zone" or has_zone(param.fields) for param in params)
+
+
+def zone_datalist(spec: FunctionSpec) -> str:
+    if not has_zone(spec.params):
+        return ""
+    names = sorted(available_timezones())
+    if not names:
+        return ""
+    options = "".join(f'<option value="{escape(name)}"></option>' for name in names)
+    return f'<datalist id="time-zones">{options}</datalist>'
+
+
 def render_inputs(spec: FunctionSpec, state: FormState) -> str:
     focus = None if state.submitted and not state.errors else focus_target(spec, state.errors)
     state = replace(state, focus=focus)
-    return "".join(render_input(param, param.name, state) for param in spec.params)
+    return "".join(render_input(param, param.name, state) for param in spec.params) + zone_datalist(spec)
 
 
 def render_input(param: Param, name: str, state: FormState, label: str = "") -> str:
@@ -350,7 +365,8 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")
     inputmode = ' inputmode="decimal"' if param.kind == "decimal" and decimal_keyboard(param) else ""
-    return f'<input dir="auto" type="{kind}" {attributes}{inputmode}{placeholder} {value}>'
+    zones = ' list="time-zones"' if param.kind == "zone" and available_timezones() else ""
+    return f'<input dir="auto" type="{kind}" {attributes}{inputmode}{placeholder}{zones} {value}>'
 
 
 def decimal_keyboard(param: Param) -> bool:
