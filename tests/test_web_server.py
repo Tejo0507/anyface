@@ -290,7 +290,7 @@ def test_table_cells_preserve_line_breaks():
         return [{"name": "Ana", "address": "Main Street 1\nOslo"}]
 
     with closing(web_app(notes)) as web:
-        page = web.handle_post("/run/notes", FORM, b"").body.decode()
+        page = post_form(web, "/run/notes", FORM, b"").body.decode()
         assert "td { white-space: pre-line; }" in page
         assert "Main Street 1\nOslo" in page
 
@@ -365,4 +365,3 @@ def test_recent_runs_are_newest_first_and_disappear_when_evicted(monkeypatch):
             web.handle_post("/run/ping", FORM, b"")
         assert b"Recent runs" not in web.handle_get("/", owner).body
         assert web.handle_get(links[-1]).status == 404
-
