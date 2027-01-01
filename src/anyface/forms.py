@@ -277,7 +277,7 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
             0,
             '<div class="checklist-actions" hidden>'
             f'<button type="button" data-checklist="all" aria-label="Select all {field_label}">All</button> '
-            f'<button type="button" data-checklist="none" aria-label="Select none {field_label}">None</button></div>',
+            f'<button type="button" data-checklist="none" aria-label="Select none {field_label}">None</button> <span class="checklist-count" role="status" aria-live="polite" hidden></span></div>',
         )
     return "".join(boxes)
 

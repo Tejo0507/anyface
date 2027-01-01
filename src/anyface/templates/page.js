@@ -201,9 +201,33 @@
     });
   });
 
+  function updateChecklistCount(field) {
+    if (!field) return;
+    var count = field.querySelector(".checklist-count");
+    if (!count) return;
+    var boxes = field.querySelectorAll('input[type="checkbox"]');
+    var ticked = 0;
+    boxes.forEach(function (box) { if (box.checked) ticked += 1; });
+    count.textContent = ticked + " of " + boxes.length;
+    count.hidden = false;
+  }
+
+  document.addEventListener("change", function (event) {
+    if (event.target.type !== "checkbox") return;
+    updateChecklistCount(event.target.closest(".field"));
+  });
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-checklist]");
+    if (!button) return;
+    var field = button.closest(".field");
+    setTimeout(function () { updateChecklistCount(field); }, 0);
+  });
+
   function showChecklistActions() {
     document.querySelectorAll(".checklist-actions").forEach(function (actions) {
       actions.hidden = false;
+      updateChecklistCount(actions.closest(".field"));
     });
   }
 
