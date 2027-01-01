@@ -130,6 +130,7 @@ def gather(param: Param, name: str, fields: Fields, files: Files) -> Raw | None:
         return Raw([line for line in lines if line]) if text.strip() else None
     if param.kind == "str":
         cleared = name in fields and not param.required and bool(param.default) and not param.optional
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
         return Raw(text) if text.strip() or cleared else None
     return Raw(text.strip()) if text.strip() else None
 
@@ -313,7 +314,7 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     placeholder = f' placeholder="{escape(param.input.placeholder)}"' if param.input.placeholder else ""
     if param.is_secret:
         return f'<input dir="auto" type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
-    if param.kind == "str" and param.input.multiline:
+    if param.kind == "str" and (param.input.multiline or text.splitlines() != [text]):
         return f'<textarea dir="auto" {attributes}{placeholder}{limits}{required}>{textarea_body(text)}</textarea>'
     if param.kind in ("int", "float"):
         step = "" if limits and " step=" in limits else ' step="1"' if param.kind == "int" else ' step="any"'
