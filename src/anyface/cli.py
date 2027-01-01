@@ -330,9 +330,11 @@ def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = Non
 
 
 def add_version(parser: argparse.ArgumentParser, version: str | None) -> None:
-    if version is None or any("--version" in action.option_strings for action in parser._actions):
+    if not version or any("--version" in action.option_strings for action in parser._actions):
         return
-    parser.add_argument("--version", action="version", version=f"%(prog)s {version}", help="show the version and exit")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {escape_help(version)}", help="show the version and exit"
+    )
 
 
 def help_epilog(spec: FunctionSpec) -> str:

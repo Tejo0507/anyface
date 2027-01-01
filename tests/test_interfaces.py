@@ -326,6 +326,19 @@ def test_cli_version_flag_prints_the_app_version_and_stops(capsys):
     assert called == []
 
 
+def test_cli_version_flag_prints_a_percent_sign_as_it_is(capsys):
+    app = App(title="Tools", version="2.1 (90% done)")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1 (90% done)\n"
+
+
 def test_cli_version_flag_works_with_several_functions(capsys):
     app = App(title="Tools", version="2.1")
 

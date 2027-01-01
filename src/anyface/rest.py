@@ -68,7 +68,7 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title, version=version) if version is not None else FastAPI(title=title)
+    api: Any = FastAPI(title=title, version=version) if version else FastAPI(title=title)
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 
