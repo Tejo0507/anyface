@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import warnings
 import collections.abc
 import dataclasses
 import datetime
@@ -103,7 +104,15 @@ def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     if isinstance(value, LISTED_TYPES):
         return [jsonable_value(item, parents, as_input) for item in in_order(value)]
     known, plain = plain_data(value)
-    return jsonable_value(plain, parents, as_input) if known else well_formed(str(value))
+    if known:
+        return jsonable_value(plain, parents, as_input)
+    if type(value).__str__ is object.__str__ and type(value).__repr__ is object.__repr__:
+        warnings.warn(
+            f"{type(value).__name__} has no __str__ or __repr__; return a dict, a dataclass, or text instead",
+            UserWarning,
+            stacklevel=2,
+        )
+    return well_formed(str(value))
 
 
 def guess_suffix(content: bytes) -> str:

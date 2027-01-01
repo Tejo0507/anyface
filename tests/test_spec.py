@@ -366,3 +366,19 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_unreadable_result_warns_without_changing_output():
+    from anyface.output import to_jsonable
+
+    class Report:
+        pass
+
+    class Custom:
+        def __str__(self) -> str:
+            return "custom"
+
+    with pytest.warns(UserWarning, match="Report.*dict, a dataclass, or text"):
+        out = to_jsonable(Report())
+    assert "Report object at" in out
+    assert to_jsonable(Custom()) == "custom"
