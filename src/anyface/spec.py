@@ -6,11 +6,12 @@ import inspect
 import re
 import sys
 import typing
+import warnings
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from anyface.convert import choice_label, convert_value
+from anyface.convert import choice_label, convert_value, pick_choice
 from anyface.docstrings import parse_docstring
 from anyface.errors import ConversionError, UnsupportedTypeError
 from anyface.params import CONTAINERS, EMPTY, OUTPUT, Param, build_param, unwrap
@@ -156,6 +157,7 @@ def build_spec(
         params.append(build_param(parameter.name, annotation, parameter.default, help_text))
 
     check_flags_are_unique(name, params)
+    warn_default_not_a_choice(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -273,6 +275,20 @@ def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
         return
     for field in param.fields:
         yield from option_params(field, f"{owner}_{param.name}" if owner else param.name)
+
+
+def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.kind != "choice" or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        try:
+            pick_choice(param.default, param.choices)
+        except ValueError:
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) is not one of "
+                f"{', '.join(param.choice_labels)}, so the web form cannot show it.",
+                stacklevel=2,
+            )
 
 
 def check_flags_are_unique(function: str, params: list[Param]) -> None:

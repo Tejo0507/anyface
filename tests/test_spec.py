@@ -366,3 +366,21 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_a_default_that_is_not_a_choice_warns_and_still_registers():
+    class Color(Enum):
+        red = 1
+        blue = 2
+
+    def paint(color: Literal["red", "blue"] = "green", shade: Color = Color.red, other: Color = "blue"):
+        pass
+
+    with pytest.warns(UserWarning, match=r"paint\(\): the default of 'color' \('green'\) is not one of red, blue"):
+        build_spec(paint)
+
+    def bad_enum(color: Color = "green"):
+        pass
+
+    with pytest.warns(UserWarning, match="'color'"):
+        build_spec(bad_enum)
