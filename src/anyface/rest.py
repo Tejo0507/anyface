@@ -14,12 +14,12 @@ from urllib.parse import quote
 from anyface.convert import read_json
 from anyface.errors import ConversionError, Key
 from anyface.execution import Run, Runner, TooManyRuns, public_error
-from anyface.network import check_port_free, display_host, local_url, proxy_note
+from anyface.network import check_port_free, local_url, other_devices_note, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable
 from anyface.params import Param
 from anyface.progress import RunCancelled
-from anyface.schema import input_schema, read_arguments, result_schema
+from anyface.schema import input_schema, read_arguments, result_schema, unknown_parameter
 from anyface.security import is_local, is_same_origin, is_trusted_host, tokens_match, trusted_hosts, warn_if_public
 from anyface.server import RunningServer, bind_socket, start_uvicorn
 from anyface.spec import FunctionSpec
@@ -56,6 +56,7 @@ def create_api(
     max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
     allowed_hosts: Sequence[str] = (),
     allow_server_paths: bool = False,
+    version: str | None = None,
     description: str | None = None,
 ) -> Any:
     try:
@@ -68,7 +69,10 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title, description=description or None)
+    details: dict[str, Any] = {
+        name: text for name, text in (("version", version), ("description", description)) if text
+    }
+    api: Any = FastAPI(title=title, **details)
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 
@@ -89,6 +93,19 @@ def create_api(
     api.get("/", include_in_schema=False)(home)
     api.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)(health)
 
+    function_paths = {f"/{spec.name}" for spec in specs}
+
+    async def method_not_allowed(request: Any, error: Any) -> JSONResponse:
+        root, local = route_path(request)
+        detail = (
+            f"Use POST with JSON to call this function. See {root}/docs to try it."
+            if local in function_paths
+            else getattr(error, "detail", "Method Not Allowed")
+        )
+        return JSONResponse({"detail": detail}, 405, headers=getattr(error, "headers", None))
+
+    api.add_exception_handler(405, method_not_allowed)
+
     dependencies = [Depends(token_check(token))] if token else []
     shared = runner or Runner()
     limits = RequestLimits(max_body, allow_server_paths or is_local(bind_host))
@@ -96,6 +113,13 @@ def create_api(
         add_route(api, spec, shared, is_local(bind_host), dependencies, limits)
     add_schemas(api, specs)
     return api
+
+
+def route_path(request: Any) -> tuple[str, str]:
+    root = str(request.scope.get("root_path", "")).rstrip("/")
+    path = str(request.scope.get("path", ""))
+    local = path[len(root) :] if root and path.startswith(f"{root}/") else path
+    return root, local
 
 
 class RequestGuard:
@@ -186,7 +210,7 @@ def add_route(
         name=spec.name,
         operation_id=spec.name,
         summary=spec.summary or None,
-        description=spec.description or None,
+        description=spec.description_with_examples or None,
         dependencies=dependencies,
         response_model=None,
         responses=describe_responses(spec, bool(dependencies)),
@@ -214,7 +238,7 @@ async def read_request(request: Any, spec: FunctionSpec, folder: Folder, limits:
         if body and not is_json:
             raise Rejected(415, "Send the arguments as JSON, with 'Content-Type: application/json'.")
         try:
-            given = read_json(body) if body else {}
+            given = read_json(body, unique_keys=True) if body else {}
         except ValueError as error:
             raise Rejected(422, [{"type": "json_invalid", "loc": ["body"], "msg": str(error)}]) from None
         values, errors = read_arguments(spec, given)
@@ -245,7 +269,7 @@ def read_form(
     params = {param.name: param for param in spec.params}
     values: dict[str, Any] = {}
     unknown = [name for name in [*fields, *files] if name not in params]
-    errors = [ConversionError(f"{spec.name}() has no parameter with this name", (name,)) for name in unknown]
+    errors = [ConversionError(unknown_parameter(spec, name), (name,)) for name in unknown]
     for name, param in params.items():
         if name not in fields and name not in files:
             if param.required:
@@ -505,15 +529,14 @@ def add_schemas(api: Any, specs: list[FunctionSpec]) -> None:
     api.openapi = openapi
 
 
-def serve_api(
-    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
-) -> None:
+def serve_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> None:
     check_port_free(options.host, options.port)
-    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs), description)
+    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs))
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     root = clean_root_path(options.root_path)
     print(
-        f"anyface: REST API running at http://{display_host(options.host)}:{options.port}"
+        f"anyface: REST API running at {local_url(options.host, options.port)}"
+        f"{other_devices_note(options.host, options.port)}"
         f"  (docs at /docs, Ctrl+C to stop){proxy_note(root)}",
         flush=True,
     )
@@ -521,25 +544,18 @@ def serve_api(
     run_server(app, options.host, options.port, open_url=page, root_path=root)
 
 
-def start_api(
-    specs: list[FunctionSpec], title: str, options: ServerOptions, description: str | None = None
-) -> RunningServer:
-    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs), description)
+def start_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> RunningServer:
+    app = api_from(specs, title, options, Runner(options.timeout, options.max_runs))
     sock = bind_socket(options.host, options.port)
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     url = local_url(options.host, sock.getsockname()[1])
     running = start_uvicorn(app, options.host, sock, url)
-    print(f"anyface: REST API running at {url}  (docs at /docs)")
+    note = other_devices_note(options.host, sock.getsockname()[1])
+    print(f"anyface: REST API running at {url}{note}  (docs at /docs)")
     return running
 
 
-def api_from(
-    specs: list[FunctionSpec],
-    title: str,
-    options: ServerOptions,
-    runner: Runner,
-    description: str | None = None,
-) -> Any:
+def api_from(specs: list[FunctionSpec], title: str, options: ServerOptions, runner: Runner) -> Any:
     return create_api(
         specs,
         title,
@@ -550,7 +566,8 @@ def api_from(
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
-        description=description,
+        version=options.version,
+        description=options.description,
     )
 
 
