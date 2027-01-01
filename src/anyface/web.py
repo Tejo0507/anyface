@@ -511,7 +511,7 @@ class WebApp:
             done, total, message = run.progress
             bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else bar
             status = progress_text(done, total, message)
-        back = back_header(self.root, self.specs, spec.name) if len(self.specs) > 1 else ""
+        back = back_header(self.root, self.specs, job.spec.name) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
         limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
         stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
@@ -584,6 +584,7 @@ def message_page(status: int, title: str, message: str) -> Response:
 
 
 def back_header(root: str, specs: Sequence[Any] = (), current: str = "") -> str:
+    specs = list(specs.values()) if isinstance(specs, Mapping) else list(specs)
     menu = ""
     if len(specs) > 1:
         links = "".join(
