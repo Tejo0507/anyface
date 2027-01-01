@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import base64
 import binascii
+import difflib
 import enum
 import json
+import math
 import re
 import sys
 from collections.abc import Callable, Sequence
@@ -25,9 +27,36 @@ ISO_DURATION = re.compile(
     r"^P(?:(?P<w>\d+(?:\.\d+)?)W)?(?:(?P<d>\d+(?:\.\d+)?)D)?"
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
+WORD_DURATION = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])"
+    r"\s*(?:,\s*)?)+$",
+    re.IGNORECASE | re.ASCII,
+)
+DURATION_UNITS = {
+    "d": "days",
+    "day": "days",
+    "days": "days",
+    "h": "hours",
+    "hr": "hours",
+    "hrs": "hours",
+    "hour": "hours",
+    "hours": "hours",
+    "m": "minutes",
+    "min": "minutes",
+    "mins": "minutes",
+    "minute": "minutes",
+    "minutes": "minutes",
+    "s": "seconds",
+    "sec": "seconds",
+    "secs": "seconds",
+    "second": "seconds",
+    "seconds": "seconds",
+}
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
+LOOKS_NUMERIC = re.compile(r"^\s*[+-]?\d[\d,._]*(?:[eE][+-]?\d+)?\s*$")
 EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
 MAX_EXPONENT = 1000
+LONGEST_NAME = 200
 MAX_SHOWN = 80
 
 
@@ -42,6 +71,12 @@ def to_str(value: Any) -> str:
     return value
 
 
+def number_hint(value: Any) -> str:
+    if isinstance(value, str) and LOOKS_NUMERIC.match(value) and not value.strip().isdigit():
+        return ". Write it with digits only, for example 1000 or 1_000"
+    return ""
+
+
 def to_int(value: Any) -> int:
     if isinstance(value, bool):
         raise TypeError(f"expected a whole number, got {value}")
@@ -54,16 +89,26 @@ def to_int(value: Any) -> int:
             return int(value)
         except ValueError:
             pass
-    raise ValueError(f"{quoted(value)} is not a whole number")
+    raise ValueError(f"{quoted(value)} is not a whole number{number_hint(value)}")
 
 
 def to_float(value: Any) -> float:
     if isinstance(value, (int, float, str)) and not isinstance(value, bool):
         try:
-            return float(value)
-        except (ValueError, OverflowError):
+            result = float(value)
+        except OverflowError:
+            raise ValueError(f"{quoted(value)} is too large") from None
+        except ValueError:
             pass
-    raise ValueError(f"{quoted(value)} is not a number")
+        else:
+            if (
+                math.isinf(result)
+                and isinstance(value, str)
+                and value.strip().lstrip("+-").lower() not in ("inf", "infinity")
+            ):
+                raise ValueError(f"{quoted(value)} is too large")
+            return result
+    raise ValueError(f"{quoted(value)} is not a number{number_hint(value)}")
 
 
 def to_bool(value: Any) -> bool:
@@ -133,7 +178,7 @@ def to_timedelta(value: Any) -> timedelta:
         return value
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise TypeError(f"expected a duration, got {quoted(value)}")
-    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00 or 90 (seconds)"
+    problem = f"{quoted(value)} is not a duration such as PT1H30M, 1:30:00, 90 (seconds) or 1h 30m"
     try:
         if isinstance(value, (int, float)):
             return timedelta(seconds=value)
@@ -150,6 +195,11 @@ def to_timedelta(value: Any) -> timedelta:
                 minutes=parts.get("m", 0),
                 seconds=parts.get("s", 0),
             )
+        elif WORD_DURATION.match(body):
+            totals = dict.fromkeys(DURATION_UNITS.values(), 0.0)
+            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+)", body.lower()):
+                totals[DURATION_UNITS[unit]] += float(amount)
+            duration = timedelta(**totals)
         else:
             duration = timedelta(seconds=float(body))
         return -duration if negative else duration
@@ -292,6 +342,27 @@ def read_file_bytes(text: str) -> bytes:
         raise ValueError(f"can't read {quoted(text)} ({error.strerror or error})") from None
 
 
+def to_range(value: Any) -> range:
+    if isinstance(value, range):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected a range such as 1:10, got {quoted(value)}")
+    try:
+        parts = [int(part) for part in value.split(":")]
+    except ValueError:
+        parts = []
+    if len(parts) not in (2, 3):
+        raise ValueError(f"{quoted(value)} is not a range such as 1:10 or 1:10:2")
+    if len(parts) == 3 and parts[2] == 0:
+        raise ValueError("the step of a range can't be 0")
+    return range(*parts)
+
+
+def range_text(value: range) -> str:
+    text = f"{value.start}:{value.stop}"
+    return text if value.step == 1 else f"{text}:{value.step}"
+
+
 CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "str": to_str,
     "int": to_int,
@@ -313,6 +384,7 @@ CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "ipv6": ip_converter("IPv6Address", "an IPv6 address such as 2001:db8::1"),
     "ipv4network": ip_converter("IPv4Network", "an IPv4 network such as 192.0.2.0/24"),
     "ipv6network": ip_converter("IPv6Network", "an IPv6 network such as 2001:db8::/32"),
+    "range": to_range,
 }
 
 
@@ -338,20 +410,37 @@ def pick_choice(value: Any, choices: Sequence[Any]) -> Any:
     for choice in choices:
         if isinstance(choice, enum.Enum) and str(choice.value) == label:
             return choice
-    options = ", ".join(choice_label(choice) for choice in choices)
-    raise ValueError(f"{quoted(label)} is not one of: {options}")
+    labels = [choice_label(choice) for choice in choices]
+    message = f"{quoted(label)} is not one of: {', '.join(labels)}"
+    match = closest_name(label, labels)
+    if match is not None:
+        message += f". Did you mean {quoted(match)}?"
+    raise ValueError(message)
+
+
+def closest_name(name: str, names: Sequence[str]) -> str | None:
+    if len(name) > LONGEST_NAME:
+        return None
+    matches = difflib.get_close_matches(name, names, n=1)
+    return matches[0] if matches else None
 
 
 def reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not valid JSON")
 
 
+def finite_float(text: str) -> float:
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"{quoted(text)} is too large")
+    return value
+
+
 def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """object_pairs_hook that rejects repeated names in any JSON object."""
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"{key!r} appears more than once in the JSON object")
+            raise ValueError(f"{quoted(key)} appears more than once in the JSON object")
         result[key] = value
     return result
 
@@ -361,8 +450,11 @@ def read_json(text: str | bytes, *, unique_keys: bool = False) -> Any:
         return json.loads(
             text,
             parse_constant=reject_constant,
+            parse_float=finite_float,
             object_pairs_hook=reject_duplicate_keys if unique_keys else None,
         )
+    except UnicodeDecodeError:
+        raise ValueError("the JSON must be UTF-8 text") from None
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
     except json.JSONDecodeError as error:

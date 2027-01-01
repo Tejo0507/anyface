@@ -74,6 +74,16 @@ def test_the_web_server_answers_odd_requests_with_an_error(server, headers, stat
     assert b"Server: anyface\r\n" in answer and b"Python" not in answer
 
 
+@pytest.mark.parametrize("method", [b"PUT", b"DELETE", b"PATCH", b"OPTIONS"])
+def test_the_web_server_answers_other_methods_with_405(server, method):
+    answer = raw_request(server, method + b" / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+    assert answer.startswith(b"HTTP/1.0 405 ")
+    assert b"Allow: GET, HEAD, POST\r\n" in answer
+    assert b"X-Content-Type-Options: nosniff\r\n" in answer
+    assert b"Method not allowed" in answer and b"Python" not in answer
+    assert raw_request(server, b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n").startswith(b"HTTP/1.0 200 ")
+
+
 def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     body = b"number=21"
     head = (
@@ -82,7 +92,7 @@ def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     posted = raw_request(server, head.encode() + body)
     assert posted.startswith(b"HTTP/1.0 303 ")
     path = re.search(rb"Location: (/jobs/[^\r]+)", posted)[1]
-    assert b"<pre>42</pre>" in raw_request(server, b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    assert b'<pre dir="auto">42</pre>' in raw_request(server, b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
     answer = raw_request(server, b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
     assert b"Content-Length: 16" in answer and answer.endswith(b"\r\n\r\n")
 
@@ -141,11 +151,36 @@ def test_live_page_lists_the_latest_items_of_a_running_generator():
         address = dict(web.handle_post("/run/count", FORM, b"").headers)["Location"]
         page = web.handle_get(address).body.decode()
         assert "data-live><h2>Running</h2>" in page and "10 earlier items are not shown yet." in page
-        assert re.search(r"<pre>10\n11\n.*\n59</pre>", page, re.DOTALL)
+        assert re.search(r'<pre dir="(?:auto|ltr)">10\n11\n.*\n59</pre>', page, re.DOTALL)
         release.set()
         assert web.jobs[address.rpartition("/")[2]].finished.wait(5)
         page = web.handle_get(address).body.decode()
         assert "<h2>Running</h2>" not in page and "last" in page
+
+
+@pytest.mark.parametrize(
+    ("function_limit", "server_limit", "shown"),
+    [
+        (10, None, "Stops after 10 seconds."),
+        (None, 20, "Stops after 20 seconds."),
+        (30, 20, "Stops after 20 seconds."),
+        (None, None, None),
+    ],
+)
+def test_running_page_says_how_long_a_function_may_run(function_limit, server_limit, shown):
+    release = threading.Event()
+
+    def wait():
+        release.wait(10)
+
+    app = App()
+    app(wait, timeout=function_limit)
+    with closing(WebApp(list(app.specs.values()), "Tool", runner=Runner(timeout=server_limit))) as web:
+        web.wait_seconds = 0.2
+        address = dict(web.handle_post("/run/wait", FORM, b"").headers)["Location"]
+        page = web.handle_get(address).body.decode()
+        assert (shown in page) if shown else ("Stops after" not in page)
+        release.set()
 
 
 def test_a_busy_or_slow_server_says_so():
@@ -196,7 +231,9 @@ def test_login_cookie_is_secure_over_https_and_logout_clears_it():
         assert "HttpOnly; SameSite=Strict" in secure and "Path=/tools" in secure
         assert web.guard("GET", "/", {**LOCAL, "Cookie": secure.partition(";")[0]}) is None
         assert 'action="/tools/logout"' in web.handle_get("/").body.decode()
-        assert "Max-Age=0" in dict(web.handle_post("/logout", FORM, b"").headers)["Set-Cookie"]
+        cleared = [value for name, value in web.handle_post("/logout", FORM, b"").headers if name == "Set-Cookie"]
+        assert [value.partition("=")[0] for value in cleared] == ["anyface_runs", "anyface_session"]
+        assert all("Max-Age=0" in value and "Path=/tools" in value for value in cleared)
         assert web.guard("GET", "/", {**LOCAL, "Cookie": "anyface_session=\udcff"}).status == 303
 
 
@@ -213,7 +250,7 @@ def test_a_public_server_checks_named_hosts_and_never_opens_its_own_files(tmp_pa
         assert web.guard("GET", "/", {"Host": "other.example"}).status == 400
         assert "open its own files by path" in post_form(web, "/run/read", FORM, body).body.decode()
     with closing(web_app(read)) as web:
-        assert "<pre>secret</pre>" in post_form(web, "/run/read", FORM, body).body.decode()
+        assert '<pre dir="auto">secret</pre>' in post_form(web, "/run/read", FORM, body).body.decode()
 
 
 def test_input_details_shape_the_control_and_secrets_never_come_back():
@@ -225,11 +262,11 @@ def test_input_details_shape_the_control_and_secrets_never_come_back():
 
     with closing(web_app(publish, command=["python", "app.py"])) as web:
         form = web.handle_get("/").body.decode()
-        assert '<label for="notes">Release notes' in form
-        assert '<textarea id="notes" name="notes" autofocus placeholder="What changed?" required>' in form
-        assert '<input type="password" id="key" name="key"' in form and "default-key" not in form
+        assert '<label dir="auto" for="notes">Release notes' in form
+        assert '<textarea dir="auto" id="notes" name="notes" autofocus placeholder="What changed?" required>' in form
+        assert '<input dir="auto" type="password" id="key" name="key"' in form and "default-key" not in form
         page = post_form(web, "/run/publish", FORM, b"notes=hi&key=hunter2").body.decode()
-        assert "<pre>7</pre>" in page and "hunter2" not in page and "Run it again" not in page
+        assert '<pre dir="auto">7</pre>' in page and "hunter2" not in page and "Run it again" not in page
         assert '<section class="card result" tabindex="-1" autofocus>' in page
         assert 'name="notes" autofocus' not in page
 
@@ -278,9 +315,19 @@ def test_error_box_includes_the_copy_button_and_full_message():
     html = error_box(message)
 
     assert '<section class="card result error"><h2>Error</h2><div class="output">' in html
-    assert "<pre>The request failed: &lt;invalid value&gt;\nPlease try again.</pre>" in html
+    assert '<pre dir="auto">The request failed: &lt;invalid value&gt;\nPlease try again.</pre>' in html
     assert '<button type="button" class="copy" hidden>Copy</button>' in html
     assert '<span class="copy-status sr-only" role="status"></span>' in html
+
+
+def test_table_cells_preserve_line_breaks():
+    def notes() -> list[dict[str, str]]:
+        return [{"name": "Ana", "address": "Main Street 1\nOslo"}]
+
+    with closing(web_app(notes)) as web:
+        page = post_form(web, "/run/notes", FORM, b"").body.decode()
+        assert "td { white-space: pre-line; }" in page
+        assert "Main Street 1\nOslo" in page
 
 
 @pytest.mark.parametrize("root", ["", "/tools"])
@@ -300,6 +347,56 @@ def test_refreshing_a_quick_result_does_not_repeat_the_run(root):
         address = dict(response.headers)["Location"]
         assert address.startswith(f"{root}/jobs/")
         result = web.handle_get(address)
-        assert b"<pre>42</pre>" in result.body
+        assert b'<pre dir="auto">42</pre>' in result.body
         assert web.handle_get(address).body == result.body
         assert calls == [42]
+
+
+def test_recent_runs_belong_to_the_viewer_and_keep_secrets_out_of_links():
+    def publish(key: Annotated[str, Input(secret=True)]):
+        if key == "fail":
+            raise ValueError("private failure")
+
+    with closing(web_app(publish, root_path="/tools")) as web:
+        path = "/tools/run/publish"
+        empty = web.handle_get(path)
+        assert b"Recent runs" not in empty.body and "Set-Cookie" not in dict(empty.headers)
+        assert "Set-Cookie" not in dict(web.handle_post(path, FORM, b"").headers)
+        first = dict(web.handle_post(path, FORM, b"key=private-key", secure=True).headers)
+        cookie = first["Set-Cookie"]
+        assert "HttpOnly; SameSite=Strict; Secure; Path=/tools" in cookie
+        owner = cookie.partition(";")[0]
+        other = dict(web.handle_post(path, FORM, b"key=fail").headers)
+        assert "Secure" not in other["Set-Cookie"]
+        viewer = other["Set-Cookie"].partition(";")[0]
+        address = first["Location"]
+        page = web.handle_get("/tools/", owner).body.decode()
+        assert f'href="{address}"' in page and address.startswith("/tools/jobs/")
+        assert "Publish" in page and "Succeeded" in page and "UTC" in page
+        assert "private-key" not in page and owner.split("=")[1] not in page + address
+        assert other["Location"] not in page
+        assert b"Recent runs" not in web.handle_get(address).body
+        shared = web.handle_get(address, viewer).body.decode().split("<h2>Recent runs</h2>")[1]
+        assert other["Location"] in shared and address not in shared
+        assert "Failed" in shared and "private failure" not in shared
+
+
+def test_recent_runs_are_newest_first_and_disappear_when_evicted(monkeypatch):
+    def ping():
+        pass
+
+    monkeypatch.setattr("anyface.web.MAX_JOBS", 6)
+    with closing(web_app(ping)) as web:
+        first = dict(web.handle_post("/run/ping", FORM, b"").headers)
+        owner = first["Set-Cookie"].partition(";")[0]
+        links = [first["Location"]]
+        for _ in range(5):
+            answer = dict(web.handle_post("/run/ping", FORM, b"", cookies=owner).headers)
+            assert "Set-Cookie" not in answer
+            links.append(answer["Location"])
+        page = web.handle_get("/", owner).body.decode()
+        assert re.findall(r'href="(/jobs/[^"]+)"', page) == links[:0:-1]
+        for _ in range(6):
+            web.handle_post("/run/ping", FORM, b"")
+        assert b"Recent runs" not in web.handle_get("/", owner).body
+        assert web.handle_get(links[-1]).status == 404

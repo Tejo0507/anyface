@@ -1,3 +1,4 @@
+import math
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
@@ -7,6 +8,10 @@ from uuid import UUID
 
 import pytest
 
+from anyface.cli import describe
+from anyface.convert import read_json, to_float
+from anyface.limits import Limits
+from anyface.params import Param
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -366,3 +371,90 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_a_default_outside_its_limits_warns_once_and_still_registers():
+    from anyface import Limits
+
+    def resize(quality: Annotated[int, Limits(ge=5)] = 1) -> int:
+        return quality
+
+    def shout(word: Annotated[str, Limits(min_length=3)] = "no") -> str:
+        return word
+
+    with pytest.warns(UserWarning, match=r"resize\(\): the default of 'quality' \(1\) must be at least 5") as seen:
+        assert build_spec(resize).params[0].default == 1
+    assert len(seen) == 1
+    with pytest.warns(UserWarning, match=r"'word' \('no'\) must have at least 3 characters"):
+        build_spec(shout)
+
+
+def test_defaults_inside_limits_or_none_do_not_warn(recwarn):
+    from anyface import Limits
+
+    def fine(
+        a: Annotated[int, Limits(ge=5)] = 5,
+        b: Annotated[int, Limits(ge=5)] | None = None,
+        c: Annotated[int, Limits(ge=5)] = 9,
+    ):
+        pass
+
+    build_spec(fine)
+    assert not recwarn.list
+
+
+def test_a_default_that_is_not_a_choice_warns_and_still_registers():
+    class Color(Enum):
+        red = 1
+        blue = 2
+
+    def paint(color: Literal["red", "blue"] = "green", shade: Color = Color.red, other: Color = "blue"):
+        pass
+
+    with pytest.warns(UserWarning, match=r"paint\(\): the default of 'color' \('green'\) is not one of red, blue"):
+        build_spec(paint)
+
+    def bad_enum(color: Color = "green"):
+        pass
+
+    with pytest.warns(UserWarning, match="'color'"):
+        build_spec(bad_enum)
+
+
+def test_wrong_default_type_emits_warning():
+    def repeat(times: int = "three") -> int:  # type: ignore[assignment]
+        return times  # type: ignore[return-value]
+
+    with pytest.warns(UserWarning, match="times.*'three'"):
+        build_spec(repeat)
+
+    def ok_none(times: int | None = None) -> int | None:
+        return times
+
+    build_spec(ok_none)
+
+
+def test_help_combines_limit_and_default_in_one_brackets():
+    both = Param("n", "float", float, default=0.2, limits=Limits(ge=0.1, le=0.5))
+    assert describe(both) == "(0.1 to 0.5, default: 0.2)"
+
+    only_limit = Param("n", "float", float, limits=Limits(ge=0.1, le=0.5))
+    assert describe(only_limit) == "(0.1 to 0.5)"
+
+    only_default = Param("n", "float", float, default=0.2)
+    assert describe(only_default) == "(default: 0.2)"
+
+    neither = Param("n", "float", float)
+    assert describe(neither) is None
+
+
+def test_float_overflow_raises_too_large():
+    assert to_float("3.14") == 3.14
+    assert math.isinf(to_float("inf"))
+    assert math.isinf(to_float("-inf"))
+    with pytest.raises(ValueError, match="is too large"):
+        to_float("1e400")
+    with pytest.raises(ValueError, match="is too large"):
+        to_float("-1e400")
+    with pytest.raises(ValueError, match="is too large"):
+        read_json('{"x": 1e999}')
