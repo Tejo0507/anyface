@@ -78,6 +78,60 @@ def test_cli_help_displays_docstring_examples(capsys):
     assert "greet Ada\ngreet Grace" in help_text
 
 
+def test_cli_help_shows_a_percent_sign_once(capsys):
+    app = App()
+
+    @app
+    def add_tax(price: float, rate: Annotated[float, "Tax rate, e.g. 5%."] = 0.05) -> float:
+        "Add 5% tax."
+        return price * (1 + rate)
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"])
+    help_text = capsys.readouterr().out
+    assert "Add 5% tax." in help_text
+    assert "Tax rate, e.g. 5%." in help_text
+    assert "%%" not in help_text
+
+
+def test_cli_help_shows_a_percent_sign_once_with_several_functions(capsys):
+    app = App()
+
+    @app
+    def add_tax(price: float) -> float:
+        "Add 5% tax."
+        return price * 1.05
+
+    @app
+    def greet(name: str) -> str:
+        "Greet someone."
+        return f"Hello {name}"
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"])
+    list_text = capsys.readouterr().out
+    assert "Add 5% tax." in list_text
+    assert "%%" not in list_text
+
+    with pytest.raises(SystemExit):
+        app.run(["add-tax", "--help"])
+    help_text = capsys.readouterr().out
+    assert "Add 5% tax." in help_text
+    assert "%%" not in help_text
+
+
+def test_cli_help_keeps_a_literal_prog_placeholder(capsys):
+    app = App()
+
+    @app
+    def explain() -> None:
+        "Write %(prog)s for the name, 100% of the time."
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tool")
+    assert "Write %(prog)s for the name, 100% of the time." in capsys.readouterr().out
+
+
 def test_web_form_displays_docstring_examples_and_omits_empty_section():
     app = App()
 
@@ -362,6 +416,7 @@ def test_textarea_form_value_keeps_a_leading_line_break(value: str, lead: str):
     [
         (["a", "", "b"], '[\n  "a",\n  "",\n  "b"\n]'),
         (["a\nb", "c"], '[\n  "a\\nb",\n  "c"\n]'),
+        (["a\u2028b"], '[\n  "a\u2028b"\n]'),
         ([], ""),
         (["a", "b"], "a\nb"),
     ],
@@ -409,6 +464,19 @@ def test_a_blank_line_added_to_a_list_is_still_left_out():
         post_form(web, "/run/show", "application/x-www-form-urlencoded", body)
         (job,) = web.jobs.values()
         assert job.run.result == ["a", "b"]
+
+
+def test_plain_lines_still_work_where_a_list_is_shown_as_json():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", urlencode({"parts": "x\ny"}).encode())
+        (job,) = web.jobs.values()
+        assert job.run.result == ["x", "y"]
 
 
 def test_custom_textarea_keeps_a_leading_line_break(monkeypatch):

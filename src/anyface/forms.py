@@ -61,7 +61,7 @@ def takes_json(param: Param) -> bool:
 def list_as_json(param: Param) -> bool:
     if param.kind != "list" or not isinstance(param.default, CONTAINERS):
         return False
-    return any(not text or "\n" in text or "\r" in text for text in (item_text(item) for item in param.default))
+    return any(text.splitlines() != [text] for text in map(item_text, param.default))
 
 
 def is_checklist(param: Param) -> bool:
@@ -115,7 +115,8 @@ def gather(param: Param, name: str, fields: Fields, files: Files) -> Raw | None:
         return Raw(fields[name]) if fields.get(name) else None
 
     text = first(fields, name)
-    if param.kind in ("list", "dict") and not takes_json(param) and not list_as_json(param):
+    json_list = list_as_json(param) and text.lstrip().startswith("[")
+    if param.kind in ("list", "dict") and not takes_json(param) and not json_list:
         keeps_spaces = param.kind == "list" and param.item_kind == "str"
         lines = [line if keeps_spaces else line.strip() for line in text.splitlines()]
         return Raw([line for line in lines if line]) if text.strip() else None
