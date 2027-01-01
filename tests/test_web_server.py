@@ -74,6 +74,16 @@ def test_the_web_server_answers_odd_requests_with_an_error(server, headers, stat
     assert b"Server: anyface\r\n" in answer and b"Python" not in answer
 
 
+@pytest.mark.parametrize("method", [b"PUT", b"DELETE", b"PATCH", b"OPTIONS"])
+def test_the_web_server_answers_other_methods_with_405(server, method):
+    answer = raw_request(server, method + b" / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+    assert answer.startswith(b"HTTP/1.0 405 ")
+    assert b"Allow: GET, HEAD, POST\r\n" in answer
+    assert b"X-Content-Type-Options: nosniff\r\n" in answer
+    assert b"Method not allowed" in answer and b"Python" not in answer
+    assert raw_request(server, b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n").startswith(b"HTTP/1.0 200 ")
+
+
 def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     body = b"number=21"
     head = (
@@ -146,6 +156,31 @@ def test_live_page_lists_the_latest_items_of_a_running_generator():
         assert web.jobs[address.rpartition("/")[2]].finished.wait(5)
         page = web.handle_get(address).body.decode()
         assert "<h2>Running</h2>" not in page and "last" in page
+
+
+@pytest.mark.parametrize(
+    ("function_limit", "server_limit", "shown"),
+    [
+        (10, None, "Stops after 10 seconds."),
+        (None, 20, "Stops after 20 seconds."),
+        (30, 20, "Stops after 20 seconds."),
+        (None, None, None),
+    ],
+)
+def test_running_page_says_how_long_a_function_may_run(function_limit, server_limit, shown):
+    release = threading.Event()
+
+    def wait():
+        release.wait(10)
+
+    app = App()
+    app(wait, timeout=function_limit)
+    with closing(WebApp(list(app.specs.values()), "Tool", runner=Runner(timeout=server_limit))) as web:
+        web.wait_seconds = 0.2
+        address = dict(web.handle_post("/run/wait", FORM, b"").headers)["Location"]
+        page = web.handle_get(address).body.decode()
+        assert (shown in page) if shown else ("Stops after" not in page)
+        release.set()
 
 
 def test_a_busy_or_slow_server_says_so():
@@ -283,6 +318,16 @@ def test_error_box_includes_the_copy_button_and_full_message():
     assert '<pre dir="auto">The request failed: &lt;invalid value&gt;\nPlease try again.</pre>' in html
     assert '<button type="button" class="copy" hidden>Copy</button>' in html
     assert '<span class="copy-status sr-only" role="status"></span>' in html
+
+
+def test_table_cells_preserve_line_breaks():
+    def notes() -> list[dict[str, str]]:
+        return [{"name": "Ana", "address": "Main Street 1\nOslo"}]
+
+    with closing(web_app(notes)) as web:
+        page = post_form(web, "/run/notes", FORM, b"").body.decode()
+        assert "td { white-space: pre-line; }" in page
+        assert "Main Street 1\nOslo" in page
 
 
 @pytest.mark.parametrize("root", ["", "/tools"])

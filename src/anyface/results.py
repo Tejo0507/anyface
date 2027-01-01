@@ -3,13 +3,14 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import math
 import re
 from collections.abc import Callable, Mapping
 from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text
+from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text, unreadable_hint
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
@@ -17,6 +18,7 @@ VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
 MAX_DICT_TABLES = 20
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?\Z")
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
@@ -124,10 +126,19 @@ def has_fields(value: Any) -> bool:
     )
 
 
-def csv_cell(value: Any) -> str:
+def table_value(value: Any) -> Any:
     plain = to_jsonable(value)
+    if plain is None and isinstance(value, float) and not math.isfinite(value):
+        return float(value)
+    return plain
+
+
+def csv_cell(value: Any) -> str:
+    plain = table_value(value)
     if plain is None:
         return ""
+    if isinstance(plain, float):
+        return str(plain)
     if isinstance(plain, str):
         return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
     return dump_json(plain)
@@ -177,14 +188,23 @@ def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def color_swatch(text: str) -> str:
+    if HEX_COLOR.fullmatch(text) is None:
+        return ""
+    return (
+        '<span aria-hidden="true" style="display:inline-block;width:1em;height:1em;vertical-align:middle;'
+        f'margin-right:.4em;border:1px solid currentColor;background-color:{text}"></span>'
+    )
+
+
 def table_cell(value: Any) -> str:
-    plain = to_jsonable(value)
+    plain = table_value(value)
     if plain is None:
         return '<td dir="auto"></td>'
     if is_number(plain):
         return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else dump_json(plain)
-    return f'<td dir="auto">{linked_text(text)}</td>'
+    return f'<td dir="auto">{color_swatch(text)}{linked_text(text)}</td>'
 
 
 def linked_text(text: str) -> str:
@@ -232,7 +252,10 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return output_block(text)
+    swatch = color_swatch(text)
+    hint = unreadable_hint(value)
+    note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""
+    return (output_block(text, f"{swatch}{escape(text)}") if swatch else output_block(text)) + note
 
 
 def error_box(message: str, autofocus: bool = False) -> str:

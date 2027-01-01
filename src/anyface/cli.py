@@ -5,15 +5,16 @@ import contextlib
 import errno
 import os
 import re
+import shutil
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
 
 from anyface.convert import choice_label, closest_name, duration_text, range_text
 from anyface.errors import ConversionError, Key
-from anyface.output import buffer_contents, to_json, to_line, to_text
+from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
-from anyface.progress import Progress, progress_text
+from anyface.progress import Progress, progress_line, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
 from anyface.spec import FunctionSpec, option_name
 
@@ -104,8 +105,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
     else:
         args, extras = parser.parse_known_args(argv)
         command = getattr(args, COMMAND_DEST)
-        spec = next(s for s in specs if s.cli_name == command)
-        command_parser = parser.command_parsers[command]
+        spec = next(s for s in specs if command in (s.cli_name, s.name))
+        command_parser = parser.command_parsers[spec.cli_name]
         if extras:
             command_parser.error(f"unrecognized arguments: {' '.join(extras)}")
     values, errors = read_values(spec, args)
@@ -129,8 +130,11 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
         return result
     try:
         text = to_text(result)
+        hint = unreadable_hint(result)
     except ValueError as error:
         raise SystemExit(f"anyface: {error}") from None
+    if hint:
+        print(f"anyface: {hint}", file=sys.stderr)
     if text is not None:
         write_line(text)
     return result
@@ -287,11 +291,11 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
 
     def report(done: float, total: float | None, message: str) -> None:
         nonlocal shown
-        line = f"anyface: {progress_text(done, total, message)}"
         if live:
+            line = progress_line(done, total, message, shutil.get_terminal_size().columns)
             print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
         else:
-            print(line, file=sys.stderr)
+            print(f"anyface: {progress_text(done, total, message)}", file=sys.stderr)
         shown = True
 
     try:
@@ -320,6 +324,7 @@ def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = Non
     for spec in specs:
         command = commands.add_parser(
             spec.cli_name,
+            aliases=[spec.name] if spec.name != spec.cli_name else [],
             help=escape_help(spec.summary),
             description=escape_description(spec.description),
             epilog=escape_description(help_epilog(spec)),
@@ -449,12 +454,11 @@ def describe(param: Param) -> str | None:
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
-    if limits:
-        parts.append(f"({limits})")
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
-    if default:
-        parts.append(f"(default: {default})")
+    meta = [part for part in (limits, f"default: {default}" if default else "") if part]
+    if meta:
+        parts.append(f"({', '.join(meta)})")
     return escape_help(" ".join(parts)) or None
 
 
