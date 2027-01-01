@@ -24,6 +24,13 @@ CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
 
 
+ANSI_CODE = re.compile(chr(27) + r"(?:\[[0-9;?]*[ -/]*[@-~]|\][^\a]*\a)")
+
+
+def plain_text(text: str) -> str:
+    return ANSI_CODE.sub("", text)
+
+
 def is_file_result(value: Any) -> bool:
     return (
         isinstance(value, (bytes, bytearray))
@@ -140,6 +147,7 @@ def csv_cell(value: Any) -> str:
     if isinstance(plain, float):
         return str(plain)
     if isinstance(plain, str):
+        plain = plain_text(plain)
         return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
     return dump_json(plain)
 
@@ -163,7 +171,7 @@ def markdown_cell(value: Any) -> str:
     if plain is None:
         return ""
     text = plain if isinstance(plain, str) else str(plain) if isinstance(plain, float) else dump_json(plain)
-    shown = escape(text, quote=False).replace("|", "\\|")
+    shown = escape(plain_text(text), quote=False).replace("|", "\\|")
     return shown.replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
 
 
@@ -179,7 +187,7 @@ def table_heading(key: Any, numeric: bool) -> str:
     named = bool(str(key).strip())
     classes = " ".join(name for name, used in (("number", numeric), ("no-name", not named)) if used)
     given = f' class="{classes}"' if classes else ""
-    return f'<th scope="col" dir="auto"{given}>{escape(str(key)) if named else "(no name)"}</th>'
+    return f'<th scope="col" dir="auto"{given}>{escape(plain_text(str(key))) if named else "(no name)"}</th>'
 
 
 def table_block(rows: list[dict[Any, Any]]) -> str:
@@ -223,7 +231,7 @@ def table_cell(value: Any) -> str:
         return '<td dir="auto"></td>'
     if is_number(plain):
         return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
-    text = plain if isinstance(plain, str) else dump_json(plain)
+    text = plain_text(plain) if isinstance(plain, str) else dump_json(plain)
     return f'<td dir="auto">{color_swatch(text)}{linked_text(text)}</td>'
 
 
@@ -255,6 +263,8 @@ def without_closing_punctuation(address: str) -> str:
 
 
 def output_block(text: str, visible: str = "", markdown: str | None = None) -> str:
+    text = plain_text(text)
+    markdown = plain_text(markdown) if markdown is not None else None
     lead = "\n" if text.startswith(("\n", "\r")) else ""
     pre = (
         f'<pre hidden dir="auto">{lead}{escape(text)}</pre>'
