@@ -234,6 +234,28 @@
     });
   }
 
+  function setupClearFileButtons() {
+    document.querySelectorAll('form input[type="file"]').forEach(function (input) {
+      if (input.dataset.clearReady) return;
+      input.dataset.clearReady = "true";
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "clear-file";
+      button.textContent = "Remove file";
+      button.setAttribute("aria-label", "Remove the chosen file for " + input.name);
+      button.hidden = !input.files.length;
+      input.after(button);
+      input.addEventListener("change", function () {
+        button.hidden = !input.files.length;
+      });
+      button.addEventListener("click", function () {
+        input.value = "";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        input.focus();
+      });
+    });
+  }
+
   function showChecklistActions() {
     document.querySelectorAll(".checklist-actions").forEach(function (actions) {
       actions.hidden = false;
@@ -351,6 +373,7 @@
     showChecklistActions();
     showTodayButtons();
     setupResetButtons();
+    setupClearFileButtons();
     showImageDimensions();
     var invalid = document.querySelector("[aria-invalid]");
     if (invalid) invalid.focus();
@@ -365,6 +388,7 @@
   showChecklistActions();
   showTodayButtons();
   setupResetButtons();
+    setupClearFileButtons();
   showImageDimensions();
   follow(0);
 })();
