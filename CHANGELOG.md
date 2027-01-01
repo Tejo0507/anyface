@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Numbers in result tables in the web form are rounded for reading, so `0.1 + 0.2` shows as `0.3`.
 - JSON results in the web form have colors for names, text and numbers.
 - `App(description=...)` shows a text on the start page of the web form and in the API docs.
 - Web addresses in descriptions and help texts are links in the web form.
