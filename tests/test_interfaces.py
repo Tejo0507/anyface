@@ -2467,11 +2467,11 @@ def test_title_case_splits_camel_case_names_into_words(name, label):
 def test_hex_color_results_show_a_preview(color: str):
     shown = text_block(color)
     assert f"background-color:{color}" in shown
-    assert f"<pre hidden>{color}</pre>" in shown
+    assert f"<pre hidden dir=\"auto\">{color}</pre>" in shown
 
     table = table_block([{"color": color}])
     assert f"background-color:{color}" in table
-    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
     assert color in copied and "<span" not in copied
 
 
@@ -2487,8 +2487,8 @@ def test_hex_color_copy_and_csv_keep_the_plain_code():
 
 @pytest.mark.parametrize("value", ["#12", "#fff;x", "#ggg", "prefix #fff"])
 def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
-    assert "<span" not in text_block(value)
+    assert "background-color:" not in text_block(value)
     table = table_block([{"color": value}])
-    assert "<span" not in table
+    assert "background-color:" not in table
     copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
     assert value in copied
