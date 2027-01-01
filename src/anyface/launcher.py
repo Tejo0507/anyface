@@ -58,6 +58,8 @@ def run_target(argv: list[str]) -> Any:
         print(f"anyface {__version__}")
         return None
 
+    if argv[0].startswith("-"):
+        raise SystemExit(option_first_message(argv))
     target, rest = argv[0], argv[1:]
     title, rest = extract_title(rest)
     source, names = split_target(target)
@@ -90,6 +92,20 @@ def run_target(argv: list[str]) -> Any:
     module_file = getattr(module, "__file__", None)
     script = Path(module_file) if module_file else None
     return app.run(rest, prog=f"anyface {target}", command=["anyface", target], restart=restart, script=script)
+
+
+def option_first_message(argv: list[str]) -> str:
+    option = argv[0]
+    known = ["--help", "--version", "--web", "--api", "--mcp", "--http", "--title"]
+    close = closest_name(option, known)
+    message = f"anyface: the file or module comes before the options, so '{option}' can't come first."
+    if close is not None and close != option:
+        message += f" Did you mean '{close}'?"
+    if len(argv) > 1 and not argv[1].startswith("-"):
+        rest = " ".join(argv[2:])
+        command = f"anyface {argv[1]} {option}" + (f" {rest}" if rest else "")
+        message += f" Try: {command}"
+    return message
 
 
 def extract_title(rest: list[str]) -> tuple[str | None, list[str]]:
