@@ -224,6 +224,9 @@ def table_cell(value: Any) -> str:
     plain = table_value(value)
     if plain is None:
         return '<td dir="auto"></td>'
+    if isinstance(plain, bool):
+        mark, word = ("✓", "true") if plain else ("–", "false")
+        return f'<td dir="auto"><span aria-hidden="true">{mark}</span><span class="sr-only">{word}</span></td>'
     if is_number(plain):
         return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else dump_json(plain)
