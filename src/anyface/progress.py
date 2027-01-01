@@ -25,8 +25,12 @@ class Progress:
             self.reporter(done, total, message)
 
 
+def number_text(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{value:g}"
+
+
 def progress_text(done: float, total: float | None, message: str = "") -> str:
-    count = f"{done:g}/{total:g} ({max(0.0, min(done / total, 1)):.0%})" if total else f"{done:g}"
+    count = f"{number_text(done)}/{number_text(total)} ({max(0.0, min(done / total, 1)):.0%})" if total else number_text(done)
     return f"{count} {message}".strip()
 
 
