@@ -2479,7 +2479,7 @@ def test_hex_color_copy_and_csv_keep_the_plain_code():
     color = "#2f6f4e"
     rows = [{"color": color}]
     table = table_block(rows)
-    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
     assert copied == f"color\n{color}\n"
     exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
     assert exported == [["color"], [color]]
@@ -2490,5 +2490,5 @@ def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
     assert "background-color:" not in text_block(value)
     table = table_block([{"color": value}])
     assert "background-color:" not in table
-    copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
     assert value in copied
