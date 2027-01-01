@@ -43,6 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANYFACE_TOKEN: a-token-only-used-in-this-check
+      # Something else on the runner may hold 80 or 443, so the check uses other ports.
+      HTTP_PORT: "8080"
+      HTTPS_PORT: "8443"
     steps:
       - uses: actions/checkout@v7
 
@@ -50,11 +53,11 @@ jobs:
         working-directory: examples/deploy
         run: |
           docker compose up --build --detach --wait
-          for attempt in $(seq 30); do curl --fail --silent --insecure https://localhost/health && break; sleep 1; done
-          curl --fail --silent --insecure https://localhost/health
+          for attempt in $(seq 30); do curl --fail --silent --insecure https://localhost:8443/health && break; sleep 1; done
+          curl --fail --silent --insecure https://localhost:8443/health
           # Without the token the form redirects to the login page; with it the API answers.
-          test "$(curl --silent --insecure --output /dev/null --write-out '%{redirect_url}' https://localhost/)" = "https://localhost/login"
-          curl --fail --silent --insecure -X POST https://localhost/api/word_count \
+          test "$(curl --silent --insecure --output /dev/null --write-out '%{redirect_url}' https://localhost:8443/)" = "https://localhost:8443/login"
+          curl --fail --silent --insecure -X POST https://localhost:8443/api/word_count \
             -H "Authorization: Bearer $ANYFACE_TOKEN" -H "Content-Type: application/json" \
             -d '{"text": "one two three"}' | grep '"words":3'
           docker compose down
