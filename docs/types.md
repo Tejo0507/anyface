@@ -11,7 +11,7 @@ One parameter tree is built from each function's type hints. It reads text, chec
 | `bool \| None` | `--flag` / `--no-flag` | dropdown with an empty choice | boolean or null |
 | `Path` | file path | file upload | string path, or an upload in the REST API |
 | `bytes`, `bytearray` | path of a file to read | file upload | base64 text, or an upload in the REST API |
-| `date`, `time`, `datetime` | ISO 8601, such as `2026-12-08T14:30:00Z` | date and time pickers | string |
+| `date`, `time`, `datetime` | ISO 8601, such as `2026-12-08T14:30:00Z`; a `date` also takes `today`, `tomorrow` or `yesterday`, using the date of the computer the tool runs on | date and time pickers | string |
 | `timedelta` | `PT1H30M`, `1:30:00`, seconds, or units such as `2h`, `90 min`, `1h 30m` and `1 day` | text box | string (`duration`) or seconds |
 | `Decimal`, `UUID` | value | text box | string |
 | `Fraction` | `3/4` or `0.75` | text box | string |

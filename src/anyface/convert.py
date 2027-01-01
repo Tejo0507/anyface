@@ -154,7 +154,11 @@ def to_date(value: Any) -> date:
     if not isinstance(value, str):
         raise TypeError(f"expected an ISO 8601 date, got {quoted(value)}")
     try:
-        return date.fromisoformat(value)
+        word = value.strip().lower()
+    if word in ("today", "tomorrow", "yesterday"):
+        shift = {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+        return date.today() + timedelta(days=shift)
+    return date.fromisoformat(value)
     except ValueError:
         raise ValueError(f"{quoted(value)} is not a date such as 2026-12-08") from None
 

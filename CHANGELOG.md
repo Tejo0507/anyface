@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A `date` can be written as `today`, `tomorrow` or `yesterday`, using the date of the computer the tool runs on.
 - A function can be called by its Python name on the command line, so `add_images` works as well as `add-images`.
 - A misspelled field in the REST API or MCP gets a suggestion, such as `did you mean 'width'?`
 - The terminal shows a progress bar when the total is known.
