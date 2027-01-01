@@ -50,6 +50,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- A function that calls `sys.exit(0)` is shown as done in the web form and answers 200 in the REST API.
 - A wide result table in the web form can be scrolled with the keyboard.
 - Listening on `0.0.0.0` shows an address that works on this computer, and one for other devices in the network.
 - The option for a parameter named after a Python keyword, such as `class_`, is `--class`. `--class-` still works.
