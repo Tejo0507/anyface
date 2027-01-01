@@ -128,6 +128,10 @@ def split_target(target: str) -> tuple[str, list[str]]:
 def load(source: str) -> ModuleType:
     if not source.endswith(".py"):
         try:
+            cwd = str(Path.cwd())
+            if cwd not in sys.path:
+                sys.path.append(cwd)
+                importlib.invalidate_caches()
             return importlib.import_module(source)
         except ImportError as error:
             raise SystemExit(f"anyface: can't import '{source}' ({error}).") from None
