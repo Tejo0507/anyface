@@ -450,8 +450,10 @@ class WebApp:
         for job in recent:
             status = {"done": "Succeeded", "running": "Running"}.get(job.run.state, "Failed")
             name = escape(title_case(job.spec.name))
+            exact = job.started_at.replace(" ", "T", 1).replace(" UTC", "Z")
+            when = f'<time datetime="{escape(exact)}">{escape(job.started_at)}</time>'
             items.append(
-                f'<li><a href="{escape(self.root)}/jobs/{job.token}">{name}</a> · {job.started_at} · {status}</li>'
+                f'<li><a href="{escape(self.root)}/jobs/{job.token}">{name}</a> · {when} · {status}</li>'
             )
         return '<section class="card recent"><h2>Recent runs</h2><ol>' + "".join(items) + "</ol></section>"
 
