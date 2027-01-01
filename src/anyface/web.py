@@ -382,6 +382,7 @@ class WebApp:
         return job
 
     def job_page(self, token: str, browser: str | None = None) -> Response:
+        path = ""
         job = self.jobs.get(token)
         if job is None:
             return not_found(self.root, path, list(self.specs))
@@ -540,6 +541,7 @@ class WebApp:
         return self.page(self.title, body)
 
     def download(self, token: str) -> Response:
+        path = ""
         download = self.downloads.get(token)
         if download is None or not download[0].is_file():
             return not_found(self.root, path, list(self.specs))
