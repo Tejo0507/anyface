@@ -19,6 +19,15 @@ jobs:
       - run: pip install ruff
       - run: ruff check .
       - run: ruff format --check .
+      - name: Check line endings
+        run: |
+          bad=$(git ls-files --eol | grep 'i/crlf' | cut -f2)
+          if [ -n "$bad" ]; then
+            echo "Files stored with Windows (CRLF) line endings:"
+            echo "$bad"
+            echo "Fix with: git add --renormalize ."
+            exit 1
+          fi
 
   types:
     runs-on: ubuntu-latest
