@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The running page in the web form says how long a function may run, such as "Stops after 10 seconds", using the shorter of the function and server limits.
 - The web form shows tables in a returned dictionary under their keys, each with its own CSV download.
 - The web form lists the five most recent runs from this browser, with their time and status.
 - Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
@@ -18,17 +19,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
 - `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
 - The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
+- Phones show the number keys for `Decimal` fields that can't be negative.
 - Download links in the web form say the size of the file.
 - The web form offers files in a returned dict as downloads named after their keys, alongside other values.
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
 - `range` parameters, written as `1:10` or `1:10:2` in every interface. The end is not included, as in Python.
+- A `timedelta` can be written with units, such as `2h`, `90 min`, `1h 30m` or `1 day`, in every interface.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
+- When a function returns an object without readable text, the web form and the command line name its class and suggest a dict, a dataclass or text. The result itself stays the same.
 - The web form has a Clear form link that brings back the default values.
 - The web form plays returned audio and video files, and its downloads answer `Range` requests, so the player can jump ahead.
 - Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.
+- A result or table cell that is a hex color, such as `#2f6f4e`, shows a small sample of the color in the web form.
 - Result pages print with a white background, dark text and multi-page tables with repeated column headings.
 - `docs/cli.md` lists the exit codes of the command line.
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
@@ -37,6 +42,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The web form answers `PUT`, `DELETE`, `PATCH` and `OPTIONS` with 405 and an `Allow` header, in its own page style, instead of Python's default error page.
 - Result table cells preserve line breaks while still wrapping long text.
 - A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.
 - Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
