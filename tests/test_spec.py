@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from anyface.convert import to_int
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -366,3 +367,11 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_to_int_explains_comma_dot_and_exponent_numbers():
+    for bad in ("1,000", "5.0", "1e3"):
+        with pytest.raises(ValueError, match="1000 or 1_000"):
+            to_int(bad)
+    with pytest.raises(ValueError, match=r"^'abc' is not a whole number$"):
+        to_int("abc")

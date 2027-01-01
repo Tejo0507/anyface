@@ -55,7 +55,10 @@ def to_int(value: Any) -> int:
         try:
             return int(value)
         except ValueError:
-            pass
+            if any(ch in value for ch in (",", ".")) or re.fullmatch(r"\s*[+-]?\d+[eE][+-]?\d+\s*", value):
+                raise ValueError(
+                    f"{quoted(value)} is not a whole number; write digits only, such as 1000 or 1_000"
+                ) from None
     raise ValueError(f"{quoted(value)} is not a whole number")
 
 
