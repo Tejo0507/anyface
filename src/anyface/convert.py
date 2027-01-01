@@ -384,6 +384,8 @@ def reject_constant(name: str) -> Any:
 def read_json(text: str | bytes) -> Any:
     try:
         return json.loads(text, parse_constant=reject_constant)
+    except UnicodeDecodeError:
+        raise ValueError("the body must be UTF-8 text") from None
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
     except json.JSONDecodeError as error:
