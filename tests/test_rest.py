@@ -183,3 +183,14 @@ def test_any_parameter_name_reaches_the_function(name):
     space: dict = {}
     exec(f"def tool({name}: int = 1) -> int:\n    return {name}", space)
     assert client_for(space["tool"]).post("/tool", json={name: 5}).json() == {"result": 5}
+
+
+def test_the_openapi_page_shows_the_app_version():
+    document = client_for(size, version="2.1").get("/openapi.json").json()
+    assert document["info"] == {"title": "Tool", "version": "2.1"}
+
+
+def test_without_an_app_version_the_openapi_page_keeps_its_default():
+    info = client_for(size).get("/openapi.json").json()["info"]
+    assert info["title"] == "Tool"
+    assert isinstance(info["version"], str) and info["version"]
