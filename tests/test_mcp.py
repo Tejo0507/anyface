@@ -151,3 +151,12 @@ def test_a_real_client_talks_to_the_server_even_if_functions_print(tmp_path: Pat
     noisy, slow = asyncio.run(asyncio.wait_for(talk(), 60))
     assert field(noisy, "structured_content", "structuredContent") == {"result": 2}
     assert field(slow, "is_error", "isError") and "took longer than 0.2 seconds" in slow.content[0].text
+
+
+def test_mcp_server_exposes_app_version():
+    def ping() -> str:
+        return "ok"
+
+    app = App(ping, version="2.1")
+    server = create_mcp(list(app.specs.values()), "Tool", version=app.version)
+    assert server._mcp_server.version == "2.1"
