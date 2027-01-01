@@ -4,8 +4,6 @@ import textwrap
 
 import pytest
 
-from anyface import App
-
 TOOL = textwrap.dedent(
     """
     from anyface import App
@@ -62,34 +60,3 @@ def test_keyboard_interrupt_stops_quietly_in_subprocess(tmp_path, command, expec
     assert result.returncode == 130
     assert result.stdout == expected_out
     assert result.stderr == ""
-
-
-def test_keyboard_interrupt_in_returning_function_exits_130(capsys):
-    app = App()
-
-    @app
-    def work() -> str:
-        raise KeyboardInterrupt
-
-    with pytest.raises(SystemExit) as stopped:
-        app.run([], prog="tool")
-    shown = capsys.readouterr()
-    assert stopped.value.code == 130
-    assert shown.out == ""
-    assert shown.err == ""
-
-
-def test_keyboard_interrupt_in_yielding_function_exits_130(capsys):
-    app = App()
-
-    @app
-    def rows():
-        yield "first"
-        raise KeyboardInterrupt
-
-    with pytest.raises(SystemExit) as stopped:
-        app.run([], prog="tool")
-    shown = capsys.readouterr()
-    assert stopped.value.code == 130
-    assert shown.out == "first\n"
-    assert shown.err == ""
