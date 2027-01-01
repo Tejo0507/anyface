@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from anyface.convert import closest_name
+
 import enum
 from typing import Any
 
@@ -141,7 +143,11 @@ def read_arguments(spec: FunctionSpec, arguments: Any) -> tuple[dict[str, Any], 
         return {}, [ConversionError("the body must be a JSON object with one field per parameter")]
     names = {param.name for param in spec.params}
     errors = [
-        ConversionError(f"{spec.name}() has no parameter with this name", (name,))
+        ConversionError(
+            f"{spec.name}() has no parameter with this name"
+            + (f". Did you mean {guess!r}?" if (guess := closest_name(name, list(names))) else ""),
+            (name,),
+        )
         for name in arguments
         if name not in names
     ]

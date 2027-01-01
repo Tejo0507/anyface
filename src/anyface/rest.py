@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from anyface.convert import closest_name
+
 import asyncio
 import contextlib
 import json
@@ -265,7 +267,15 @@ def read_form(
     params = {param.name: param for param in spec.params}
     values: dict[str, Any] = {}
     unknown = [name for name in [*fields, *files] if name not in params]
-    errors = [ConversionError(f"{spec.name}() has no parameter with this name", (name,)) for name in unknown]
+    names = [param.name for param in spec.params]
+    errors = [
+        ConversionError(
+            f"{spec.name}() has no parameter with this name"
+            + (f". Did you mean {guess!r}?" if (guess := closest_name(name, names)) else ""),
+            (name,),
+        )
+        for name in unknown
+    ]
     for name, param in params.items():
         if name not in fields and name not in files:
             if param.required:
