@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text
+from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text, unreadable_hint
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
@@ -17,6 +17,7 @@ VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
 MAX_DICT_TABLES = 20
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?\Z")
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
@@ -147,13 +148,17 @@ def table_csv(rows: list[dict[Any, Any]]) -> bytes:
     return table_delimited(rows, ",").encode("utf-8-sig")
 
 
+def table_heading(key: Any, numeric: bool) -> str:
+    named = bool(str(key).strip())
+    classes = " ".join(name for name, used in (("number", numeric), ("no-name", not named)) if used)
+    given = f' class="{classes}"' if classes else ""
+    return f'<th scope="col" dir="auto"{given}>{escape(str(key)) if named else "(no name)"}</th>'
+
+
 def table_block(rows: list[dict[Any, Any]]) -> str:
     keys = list(rows[0])
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
-    number_class = ' class="number"'
-    head = "".join(
-        f'<th scope="col" dir="auto"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys
-    )
+    head = "".join(table_heading(key, key in numeric) for key in keys)
     shown = rows[:MAX_TABLE_ROWS]
     body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     if len(rows) > MAX_TABLE_ROWS:
@@ -173,6 +178,15 @@ def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def color_swatch(text: str) -> str:
+    if HEX_COLOR.fullmatch(text) is None:
+        return ""
+    return (
+        '<span aria-hidden="true" style="display:inline-block;width:1em;height:1em;vertical-align:middle;'
+        f'margin-right:.4em;border:1px solid currentColor;background-color:{text}"></span>'
+    )
+
+
 def table_cell(value: Any) -> str:
     plain = to_jsonable(value)
     if plain is None:
@@ -180,7 +194,7 @@ def table_cell(value: Any) -> str:
     if is_number(plain):
         return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else dump_json(plain)
-    return f'<td dir="auto">{linked_text(text)}</td>'
+    return f'<td dir="auto">{color_swatch(text)}{linked_text(text)}</td>'
 
 
 def linked_text(text: str) -> str:
@@ -228,7 +242,10 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return output_block(text)
+    swatch = color_swatch(text)
+    hint = unreadable_hint(value)
+    note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""
+    return (output_block(text, f"{swatch}{escape(text)}") if swatch else output_block(text)) + note
 
 
 def error_box(message: str, autofocus: bool = False) -> str:
