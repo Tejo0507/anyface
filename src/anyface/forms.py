@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
@@ -27,7 +28,9 @@ TEXT_HINTS = {
     "ipv6": "2001:db8::1",
     "ipv4network": "192.0.2.0/24",
     "ipv6network": "2001:db8::/32",
+    "range": "START:END[:STEP], END not included",
 }
+WORD_START = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z0-9])(?=[A-Z](?!s(?![a-z]))[a-z])")
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,12 @@ class Raw:
 
 
 def title_case(name: str) -> str:
-    return name.replace("_", " ").strip().capitalize()
+    if "_" in name:
+        return name.replace("_", " ").strip().capitalize()
+    first, *rest = WORD_START.sub(" ", name).split()
+    words = [first if first.isupper() else first.capitalize()]
+    words += [word if word.isupper() and len(word) > 1 else word.lower() for word in rest]
+    return " ".join(words)
 
 
 def is_group(param: Param) -> bool:
@@ -328,7 +336,15 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     kind = param.custom.html_input if param.custom is not None else "text"
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")
-    return f'<input dir="auto" type="{kind}" {attributes}{placeholder} {value}>'
+    inputmode = ' inputmode="decimal"' if param.kind == "decimal" and decimal_keyboard(param) else ""
+    return f'<input dir="auto" type="{kind}" {attributes}{inputmode}{placeholder} {value}>'
+
+
+def decimal_keyboard(param: Param) -> bool:
+    if param.limits is None:
+        return False
+    lower = param.limits.ge if param.limits.ge is not None else param.limits.gt
+    return lower is not None and lower >= 0
 
 
 def render_select(param: Param, text: str, attributes: str, required: str) -> str:
@@ -337,7 +353,7 @@ def render_select(param: Param, text: str, attributes: str, required: str) -> st
     else:
         choices = [(label, label) for label in param.choice_labels]
     blank = "" if param.required or param.default is not None else '<option dir="auto" value="">(none)</option>'
-    if param.required and not text:
+    if param.required and not text or not blank and not any(value == text for value, _ in choices):
         blank = '<option dir="auto" value="" disabled selected>Choose one</option>'
     options = ""
     for value, label in choices:

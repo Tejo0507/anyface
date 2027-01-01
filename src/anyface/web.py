@@ -27,7 +27,7 @@ from urllib.parse import quote, unquote
 from anyface.commands import cli_command, curl_command
 from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
-from anyface.network import check_port_free, display_host, local_url, port_message, proxy_note
+from anyface.network import check_port_free, display_host, local_url, other_devices_note, port_message, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
@@ -74,6 +74,7 @@ OPEN_PATHS = {"/login", "/logout", "/favicon.ico", "/health"}
 SECURITY_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
+    ("X-Robots-Tag", "noindex"),
     ("Referrer-Policy", "same-origin"),
     (
         "Content-Security-Policy",
@@ -505,10 +506,12 @@ class WebApp:
             status = progress_text(done, total, message)
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
+        limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
+        stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
         body = (
             f'{back}<h1 dir="auto">{escape(name)}</h1>'
             f'<section class="card result running" data-live><h2>Running</h2>{bar}'
-            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}'
+            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}{stops}'
             f'<p class="help elapsed">{elapsed} This page updates by itself.</p></section>'
             f"<script>{PAGE_SCRIPT}</script>"
         )
@@ -644,6 +647,29 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             if refused is not None or response.status in UNREAD_STATUSES:
                 self.discard_rest()
 
+        def do_PUT(self) -> None:
+            self.method_not_allowed()
+
+        def do_DELETE(self) -> None:
+            self.method_not_allowed()
+
+        def do_PATCH(self) -> None:
+            self.method_not_allowed()
+
+        def do_OPTIONS(self) -> None:
+            self.method_not_allowed()
+
+        def method_not_allowed(self) -> None:
+            refused = app.guard(self.command, self.path, self.header_map())
+            self.reply(
+                refused
+                or replace(
+                    message_page(405, "Method not allowed", "This page only answers GET, HEAD and POST."),
+                    headers=(("Allow", "GET, HEAD, POST"),),
+                )
+            )
+            self.discard_rest()
+
         def discard_rest(self) -> None:
             self.close_connection = True
             deadline = time.monotonic() + DISCARD_SECONDS
@@ -723,7 +749,8 @@ def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     warn_if_public(options.host, "web form", protected=options.token is not None)
     port = server.server_address[1]
     print(
-        f"anyface: web form running at http://{display_host(options.host)}:{port}  (Ctrl+C to stop)"
+        f"anyface: web form running at {local_url(options.host, port)}"
+        f"{other_devices_note(options.host, port)}  (Ctrl+C to stop)"
         f"{proxy_note(app.root)}",
         flush=True,
     )
@@ -752,7 +779,7 @@ def start_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     url = local_url(options.host, server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
     thread.start()
-    print(f"anyface: web form running at {url}")
+    print(f"anyface: web form running at {url}{other_devices_note(options.host, server.server_address[1])}")
 
     def stop() -> None:
         server.shutdown()

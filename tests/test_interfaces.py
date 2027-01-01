@@ -2,8 +2,10 @@ import asyncio
 import csv
 import io
 import re
+import sys
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from enum import Enum
 from html import escape, unescape
 from pathlib import Path
@@ -14,8 +16,10 @@ import pytest
 from web_helpers import post_form
 
 from anyface import App, Limits, register_type
-from anyface.forms import FormState, render_inputs
-from anyface.results import file_block, output_block, text_block
+from anyface.convert import closest_name
+from anyface.forms import FormState, render_inputs, title_case
+from anyface.output import to_text
+from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
 
@@ -72,7 +76,8 @@ def test_cli_errors_in_a_command_show_that_commands_usage(capsys):
         app.run(["scale", "--sise", "3"], prog="tools.py")
     assert error.value.code == 2
     assert capsys.readouterr().err == (
-        "usage: tools.py scale [-h] [--size SIZE]\ntools.py scale: error: unrecognized arguments: --sise 3\n"
+        "usage: tools.py scale [-h] [--size SIZE]\n"
+        "tools.py scale: error: unrecognized arguments: --sise 3. Did you mean '--size'?\n"
     )
 
     with pytest.raises(SystemExit) as error:
@@ -94,8 +99,107 @@ def test_cli_errors_with_one_function_still_show_the_program_usage(capsys):
         app.run(["--sise", "3"], prog="tools.py")
     assert error.value.code == 2
     assert capsys.readouterr().err == (
-        "usage: tools.py [-h] [--size SIZE]\ntools.py: error: unrecognized arguments: --sise 3\n"
+        "usage: tools.py [-h] [--size SIZE]\n"
+        "tools.py: error: unrecognized arguments: --sise 3. Did you mean '--size'?\n"
     )
+
+
+def test_cli_suggests_the_closest_command(capsys):
+    app = App()
+
+    @app
+    def count_file(file: str) -> int:
+        return len(file.splitlines())
+
+    @app
+    def count_lines(file: str) -> int:
+        return len(file.splitlines())
+
+    @app
+    def loud(text: str) -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["cuont-file", "notes.txt"], prog="tools.py")
+    assert error.value.code == 2
+    assert "Did you mean 'count-file'?" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["zzzz", "notes.txt"], prog="tools.py")
+    assert error.value.code == 2
+    assert "Did you mean" not in capsys.readouterr().err
+
+
+def test_cli_suggests_the_closest_option(capsys):
+    app = App()
+
+    @app
+    def scale(size: int = 1) -> int:
+        return size
+
+    @app
+    def rotate(degrees: int = 90) -> int:
+        return degrees
+
+    with pytest.raises(SystemExit):
+        app.run(["scale", "--sise=3"], prog="tools.py")
+    assert "Did you mean '--size'?" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["scale", "--zzzz", "3"], prog="tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert "unrecognized arguments: --zzzz 3\n" in err
+    assert "Did you mean" not in err
+
+    with pytest.raises(SystemExit):
+        app.run(["rotate", "--sise", "3"], prog="tools.py")
+    assert "Did you mean" not in capsys.readouterr().err
+
+
+def test_cli_suggests_the_closest_choice(capsys):
+    app = App()
+
+    @app
+    def paint(style: Literal["short", "long", "bright"] = "short") -> str:
+        return style
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--style", "shrot"], prog="tools.py")
+    assert error.value.code == 2
+    assert capsys.readouterr().err.endswith(
+        "tools.py: error: --style: 'shrot' is not one of: short, long, bright. Did you mean 'short'?\n"
+    )
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--style", "zzzz"], prog="tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert "--style: 'zzzz' is not one of: short, long, bright\n" in err
+    assert "Did you mean" not in err
+
+
+def test_a_very_long_name_is_not_compared(monkeypatch):
+    def compare(*args, **options):
+        raise AssertionError("compared")
+
+    monkeypatch.setattr("anyface.convert.difflib.get_close_matches", compare)
+    assert closest_name("x" * 1_000_000, ["short"]) is None
+
+
+def test_cli_suggests_the_closest_server_option(capsys):
+    from anyface.app import parse_server_options
+
+    with pytest.raises(SystemExit) as error:
+        parse_server_options(["--web", "--prot", "9000"], "tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert err.endswith("tools.py: error: unrecognized arguments: --prot 9000. Did you mean '--port'?\n")
+
+    with pytest.raises(SystemExit) as error:
+        parse_server_options(["--web", "--zzzz", "9000"], "tools.py")
+    assert error.value.code == 2
+    assert "Did you mean" not in capsys.readouterr().err
 
 
 def test_cli_help_displays_docstring_examples(capsys):
@@ -208,6 +312,137 @@ def test_cli_parameter_named_command_does_not_clash_with_subcommands(capsys):
     assert capsys.readouterr().out == "ran ls\n"
 
 
+def test_cli_version_flag_prints_the_app_version_and_stops(capsys):
+    app = App(title="Tools", version="2.1")
+    called = []
+
+    @app
+    def shout(text: str = "hi") -> str:
+        called.append(text)
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+    assert called == []
+
+
+def test_cli_version_flag_prints_a_percent_sign_as_it_is(capsys):
+    app = App(title="Tools", version="2.1 (90% done)")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1 (90% done)\n"
+
+
+def test_cli_version_flag_works_with_several_functions(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    @app
+    def whisper(text: str = "hi") -> str:
+        return text.lower()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+
+
+def test_cli_without_an_app_version_has_no_version_option(capsys):
+    app = App(title="Tools")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 2
+    assert "unrecognized arguments: --version" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    assert "--version" not in capsys.readouterr().out
+
+
+def test_cli_help_lists_the_version_option_when_the_app_has_a_version(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    out = capsys.readouterr().out
+    assert "--version" in out
+    assert "show the version and exit" in out
+
+
+def test_cli_keeps_a_functions_own_version_option(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def deploy(version: str = "latest") -> str:
+        return version
+
+    app.run(["--version", "1.2"], prog="tools.py")
+    assert capsys.readouterr().out == "1.2\n"
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    help_text = capsys.readouterr().out
+    assert "--version VERSION" in help_text
+    assert "show the version and exit" not in help_text
+
+
+def test_cli_subcommand_keeps_its_own_version_option(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def deploy(version: str = "latest") -> str:
+        return version
+
+    @app
+    def status() -> str:
+        return "ok"
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+
+    app.run(["deploy", "--version", "1.2"], prog="tools.py")
+    assert capsys.readouterr().out == "1.2\n"
+
+
+def test_api_mode_hands_the_app_version_to_the_server(monkeypatch):
+    from anyface import rest
+
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    seen = {}
+    monkeypatch.setattr(
+        rest, "serve_api", lambda specs, title, options: seen.update(title=title, version=options.version)
+    )
+    app.run(["--api"], prog="tools.py")
+    assert seen == {"title": "Tools", "version": "2.1"}
+
+
 def test_cli_errors_name_options_as_typed(capsys):
     from dataclasses import dataclass
 
@@ -270,6 +505,50 @@ def test_results_are_shown_as_json_whatever_their_shape():
     assert json.loads(to_text(numbers())) == [1, 2]
 
 
+def test_a_result_without_readable_text_gets_a_hint_naming_its_class(capsys):
+    class Report:
+        pass
+
+    class Named:
+        def __str__(self) -> str:
+            return "named result"
+
+    class Shown:
+        def __repr__(self) -> str:
+            return "shown result"
+
+    hint = "Report has no readable text. Return a dict, a dataclass or text instead."
+    report = Report()
+    assert to_text(report) == str(report)
+    page = text_block(report)
+    assert hint in page and escape(str(report)) in page
+
+    app = App()
+
+    @app
+    def report_it():
+        return report
+
+    assert app.run([], prog="tool") is report
+    shown = capsys.readouterr()
+    assert shown.out == f"{report}\n"
+    assert shown.err == f"anyface: {hint}\n"
+
+    for readable in (Named(), Shown(), "text", 3, {"a": 1}, [1]):
+        assert "no readable text" not in text_block(readable)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(float("inf"), "inf"), (float("-inf"), "-inf"), (float("nan"), "nan"), (None, "")],
+)
+def test_web_table_distinguishes_nonfinite_floats_from_none(value, expected):
+    rows = [{"value": value}]
+    table = table_block(rows)
+    assert re.findall(r"<td\b[^>]*>(.*?)</td>", table) == [expected]
+    assert list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig")))) == [["value"], [expected]]
+
+
 def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
     class Frame:
         # Stands in for a pandas DataFrame, which is only recognised by its to_dict method.
@@ -314,6 +593,107 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
 
         # Rows with different keys stay plain JSON.
         assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_a_column_without_a_name_gets_a_gray_heading(name):
+    shown = table_block([{name: 1, "price": 2}])
+    assert '<th scope="col" dir="auto" class="number no-name">(no name)</th>' in shown
+    assert '<th scope="col" dir="auto" class="number">price</th>' in shown
+    assert f"{name}\tprice\r\n1\t2\r\n</pre>" in shown
+    assert table_csv([{name: 1, "price": 2}]).decode("utf-8-sig") == f"{name},price\r\n1,2\r\n"
+    assert '<th scope="col" dir="auto" class="no-name">(no name)</th>' in table_block([{name: "x"}])
+
+
+def test_a_column_that_is_really_called_no_name_looks_like_any_other():
+    shown = table_block([{"(no name)": "x"}])
+    assert '<th scope="col" dir="auto">(no name)</th>' in shown
+    assert "no-name" not in shown
+
+
+@pytest.mark.parametrize("extra", [{}, {"scores": [{"score": 8}]}, {"notes.txt": b"hello"}])
+def test_web_dict_tables_have_headings_and_separate_downloads(extra):
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"total": 2, "rows": [{"name": "Ada"}, {"name": "Grace"}], **extra}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '"total": 2' in unescape(page)
+        assert page.count("<table>") == (2 if "scores" in extra else 1)
+        assert page.index(">rows</h3>") < page.index("<table>")
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        files = {name: web.handle_get(url).file.read_bytes() for url, name in links}
+        assert files["rows.csv"].decode("utf-8-sig").splitlines() == ["name", "Ada", "Grace"]
+        if "scores" in extra:
+            assert ">scores</h3>" in page
+            assert files["scores.csv"].decode("utf-8-sig").splitlines() == ["score", "8"]
+        if "notes.txt" in extra:
+            assert files["notes.txt"] == b"hello"
+
+
+def test_web_dict_tables_only_split_the_first_level():
+    result = {"count": 1, "nested": {"rows": [{"id": 1}]}}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+
+
+def test_web_dict_with_very_many_tables_is_shown_as_json():
+    result = {f"customer {number}": [{"id": number}] for number in range(21)}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+    names = []
+    result.popitem()
+    page = result_parts(result, lambda contents, name: (names.append(name) or "/download/x", name))
+    assert page.count("<table>") == len(names) == 20
+
+
+def test_web_dict_tables_use_readable_names_and_escape_headings():
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"": [{"n": 1}], "  ": [{"n": 2}], "<rows>": [{"n": 3}]}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert re.findall(r'<h3 dir="auto">(.*?)</h3>', page) == ["Table 1", "Table 2", "&lt;rows&gt;"]
+        assert 'download="Table 1.csv"' in page and 'download="Table 2.csv"' in page
+
+
+def test_web_dict_records_do_not_call_unrelated_frame_methods():
+    from collections import UserDict
+    from dataclasses import dataclass
+
+    @dataclass
+    class Record:
+        count: int
+
+        def to_dict(self, **kwargs):
+            raise KeyError("not a data frame")
+
+    class Metadata(UserDict):
+        def to_dict(self, **kwargs):
+            pytest.fail("a mapping is not a data frame")
+
+    result = {"record": Record(2), "metadata": Metadata(source="survey")}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+
+
+def test_web_dict_tables_keep_downloads_separate_after_filename_cleanup():
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"rows": [{"n": 1}], "other/rows": [{"n": 2}]}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        urls = re.findall(r'href="(/download/[^"]+)" download="rows.csv"', page)
+        assert [web.handle_get(url).file.read_bytes().decode("utf-8-sig").splitlines() for url in urls] == [
+            ["n", "1"],
+            ["n", "2"],
+        ]
 
 
 def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():
@@ -1003,6 +1383,45 @@ def test_rest_api_validates_and_runs():
     assert client.post("/shout", content='{"text": "hi"}', headers={"Content-Type": "text/plain"}).status_code == 415
 
 
+def test_rest_api_get_on_function_says_to_use_post_and_names_docs():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    specs = list(make_app().specs.values())
+    api = create_api(specs, "Tools")
+    client = TestClient(api, base_url="http://localhost")
+
+    wrong_method = client.get("/shout")
+    assert wrong_method.status_code == 405
+    assert wrong_method.headers["allow"] == "POST"
+    detail = wrong_method.json()["detail"]
+    assert "POST" in detail and "/docs" in detail
+
+    health = client.post("/health")
+    assert health.status_code == 405
+    assert "GET" in health.headers["allow"]
+    assert health.json() == {"detail": "Method Not Allowed"}
+
+    assert list(api.openapi()["paths"]["/shout"].keys()) == ["post"]
+
+    prefixed = TestClient(api, base_url="http://localhost", root_path="/tools")
+    prefixed_answer = prefixed.get("/tools/shout")
+    assert prefixed_answer.status_code == 405
+    assert prefixed_answer.headers["allow"] == "POST"
+    assert "/tools/docs" in prefixed_answer.json()["detail"]
+
+    with closing(WebApp(specs, "Tools", root_path="/tools")) as web:
+        combined = TestClient(create_combined_app(web, api), base_url="http://localhost", root_path="/tools")
+        combined_answer = combined.get("/tools/api/shout")
+        assert combined_answer.status_code == 405
+        assert combined_answer.headers["allow"] == "POST"
+        assert "/tools/api/docs" in combined_answer.json()["detail"]
+
+
 def test_web_and_api_share_one_port():
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
@@ -1535,7 +1954,8 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
     with pytest.raises(SystemExit):
         app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
-    assert "--window-days: Value error, needs at least one day" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "--window-days: needs at least one day" in err and "Value error," not in err
 
     specs = list(app.specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
@@ -1557,6 +1977,99 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     server = create_mcp(specs, "Tools")
     result = asyncio.run(server.call_tool("plan", {"size": {"width": 5, "sharpen": True}}))
     assert "5x600 sharpen=True" in str(result)
+
+
+@pytest.mark.parametrize("kind", ["value", "assertion"])
+def test_pydantic_validator_messages_omit_value_and_assertion_prefixes(capsys, kind):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
+    from typing import Annotated
+
+    from fastapi.testclient import TestClient
+    from pydantic import AfterValidator, BaseModel, model_validator
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    class Range(BaseModel):
+        lo: int
+        hi: int
+
+        @model_validator(mode="after")
+        def ordered(self) -> "Range":
+            if self.lo > self.hi:
+                if kind == "value":
+                    raise ValueError("lo is above hi")
+                raise AssertionError("lo is above hi")
+            return self
+
+    def non_empty(value: str) -> str:
+        if not value:
+            if kind == "value":
+                raise ValueError("name is empty")
+            raise AssertionError("name is empty")
+        return value
+
+    app = App()
+
+    @app
+    def span(r: Range, label: Annotated[str, AfterValidator(non_empty)] = "ok") -> str:
+        return f"{label}:{r.lo}-{r.hi}"
+
+    with pytest.raises(SystemExit):
+        app.run(["--r-lo", "5", "--r-hi", "1"], prog="tool")
+    cli_err = capsys.readouterr().err
+    assert "r: lo is above hi" in cli_err
+    assert "Value error," not in cli_err and "Assertion failed," not in cli_err
+
+    with pytest.raises(SystemExit):
+        app.run(["--r-lo", "1", "--r-hi", "5", "--label", ""], prog="tool")
+    label_err = capsys.readouterr().err
+    assert "--label: name is empty" in label_err
+    assert "Value error," not in label_err and "Assertion failed," not in label_err
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        page = post_form(web, "/run/span", "application/x-www-form-urlencoded", b"r.lo=5&r.hi=1").body.decode()
+        assert "lo is above hi" in page
+        assert "Value error," not in page and "Assertion failed," not in page
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    response = client.post("/span", json={"r": {"lo": 5, "hi": 1}})
+    assert response.status_code == 422
+    assert response.json()["detail"] == [{"type": "value_error", "loc": ["body", "r"], "msg": "lo is above hi"}]
+
+    server = create_mcp(specs, "Tools")
+    with pytest.raises(Exception) as exc_info:
+        asyncio.run(server.call_tool("span", {"r": {"lo": 5, "hi": 1}}))
+    mcp_err = str(exc_info.value)
+    assert "r: lo is above hi" in mcp_err
+    assert "Value error," not in mcp_err and "Assertion failed," not in mcp_err
+
+
+def test_pydantic_non_validator_error_messages_stay_unchanged():
+    pydantic = pytest.importorskip("pydantic")
+
+    from anyface.errors import ConversionError
+    from anyface.params import model_error
+
+    class Range(pydantic.BaseModel):
+        lo: int
+        hi: int = pydantic.Field(gt=0)
+
+    with pytest.raises(pydantic.ValidationError) as exc_info:
+        Range(lo="not-a-number", hi=1)  # type: ignore[arg-type]
+    parsed = model_error(exc_info.value, ("r",))
+    assert isinstance(parsed, ConversionError)
+    assert parsed.path == ("r", "lo")
+    assert "Input should be a valid integer" in parsed.message
+
+    with pytest.raises(pydantic.ValidationError) as limit_exc:
+        Range(lo=1, hi=0)
+    limit_error = model_error(limit_exc.value, ("r",))
+    assert limit_error.path == ("r", "hi")
+    assert "Input should be greater than 0" in limit_error.message
 
 
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
@@ -1808,6 +2321,73 @@ def test_cli_streams_generator_items_one_per_line(capsys):
     assert output.err == "anyface: error: ValueError: boom\n"
 
 
+def test_cli_stops_quietly_with_130_on_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    def slow() -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.err == ""
+
+
+def test_cli_stops_quietly_with_130_on_async_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    async def slow() -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.err == ""
+
+
+def test_cli_stops_quietly_with_130_on_stream_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    def stream():
+        yield "first"
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.out == "first\n"
+    assert shown.err == ""
+
+
+def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
+    from anyface import Progress
+
+    class Live(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    app = App()
+    live = Live()
+    monkeypatch.setattr(sys, "stderr", live)
+    monkeypatch.setenv("COLUMNS", "60")
+
+    @app
+    def slow(progress: Progress) -> str:
+        progress(1, 2, "item 1")
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    assert live.getvalue() == "\r\x1b[Kanyface: [##########----------] 1/2 (50%) item 1\n"
+
+
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():
     specs = list(generator_app().specs.values())
     with closing(WebApp(specs, "Tools")) as web:
@@ -1905,6 +2485,167 @@ def test_web_form_marks_user_text_with_automatic_direction():
     assert '<pre dir="ltr">greet --name=مرحبا</pre>' in page
     assert "unicode-bidi: plaintext" in page
     assert "text-align: start" in page
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("max_width", "Max width"),
+        ("maxWidth", "Max width"),
+        ("userID", "User ID"),
+        ("userIDs", "User ids"),
+        ("parseHTMLPage", "Parse HTML page"),
+        ("maxWidth2", "Max width2"),
+        ("width2Max", "Width2 max"),
+        ("sha256", "Sha256"),
+        ("mp3_file", "Mp3 file"),
+        ("API_KEY", "Api key"),
+        ("H2O", "H2O"),
+        ("URL", "URL"),
+        ("x", "X"),
+        ("größeMax", "Größe max"),
+        ("名前", "名前"),
+    ],
+)
+def test_title_case_splits_camel_case_names_into_words(name, label):
+    assert title_case(name) == label
+
+
+@pytest.mark.parametrize("color", ["#abc", "#2f6f4e", "#2f6f4e80"])
+def test_hex_color_results_show_a_preview(color: str):
+    shown = text_block(color)
+    assert f"background-color:{color}" in shown
+    assert f'<pre hidden dir="auto">{color}</pre>' in shown
+
+    table = table_block([{"color": color}])
+    assert f"background-color:{color}" in table
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert color in copied and "<span" not in copied
+
+
+def test_hex_color_copy_and_csv_keep_the_plain_code():
+    color = "#2f6f4e"
+    rows = [{"color": color}]
+    table = table_block(rows)
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert copied.replace("\r\n", "\n") == f"color\n{color}\n"
+    exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
+    assert exported == [["color"], [color]]
+
+
+@pytest.mark.parametrize("value", ["#12", "#fff;x", "#ggg", "prefix #fff"])
+def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
+    assert "background-color:" not in text_block(value)
+    table = table_block([{"color": value}])
+    assert "background-color:" not in table
+    copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
+    assert value in copied
+
+
+def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excluded():
+    app = App()
+
+    @app
+    def prices(
+        price: Annotated[Decimal, Limits(ge=0)],
+        adjustment: Decimal,
+    ) -> str:
+        return f"{price}:{adjustment}"
+
+    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
+        form = web.handle_get("/run/prices").body.decode()
+        assert re.search(r'<input[^>]*id="price"[^>]*inputmode="decimal"', form)
+        adjustment = re.search(r'<input[^>]*id="adjustment"[^>]*>', form)
+        assert adjustment is not None and "inputmode=" not in adjustment.group()
+
+        page = post_form(
+            web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
+        ).body.decode()
+        assert '<pre dir="auto">12.50:-1.25</pre>' in page
+
+
+def test_a_default_that_is_not_a_choice_does_not_select_the_first_one():
+    app = App()
+
+    with pytest.warns(UserWarning, match="'green'"):
+
+        @app
+        def paint(color: Literal["red", "blue"] = "green") -> str:
+            return color
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        form = web.handle_get("/run/paint").body.decode()
+        assert '<option dir="auto" value="" disabled selected>Choose one</option>' in form
+        assert form.count(" selected>") == 1
+
+
+def test_cli_accepts_underscore_function_name(capsys):
+    app = App()
+
+    @app
+    def add_images(a: int, b: int) -> int:
+        return a + b
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    app.run(["add_images", "2", "3"], prog="math")
+    assert capsys.readouterr().out == "5\n"
+    with pytest.raises(SystemExit) as stopped:
+        app.run(["add_images", "--help"], prog="math")
+    assert stopped.value.code == 0
+    assert "usage: math add-images" in capsys.readouterr().out
+
+
+def test_a_result_table_can_be_scrolled_with_the_keyboard():
+    assert '<div class="table-wrap" tabindex="0" role="region" aria-label="Result table">' in table_block([{"a": 1}])
+
+
+def test_web_responses_ask_search_engines_not_to_index():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+    from anyface.web import SECURITY_HEADERS
+
+    assert ("X-Robots-Tag", "noindex") in SECURITY_HEADERS
+
+    app = App(title="Tools")
+
+    @app
+    def hello() -> str:
+        return "hi"
+
+    @app
+    def report() -> io.BytesIO:
+        buffer = io.BytesIO(b"report")
+        buffer.seek(0)
+        return buffer
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools", token=TOKEN)) as web:
+        client = TestClient(
+            create_combined_app(web, create_api(specs, "Tools", token=TOKEN)),
+            base_url="http://localhost",
+            follow_redirects=False,
+        )
+        bearer = {"Authorization": f"Bearer {TOKEN}"}
+        answers = [
+            client.get("/"),
+            client.get("/health"),
+            client.get("/login"),
+            client.get("/run/hello", headers=bearer),
+            client.post("/run/hello", data={}, headers=bearer),
+        ]
+        result = client.post("/run/report", data={}, headers=bearer, follow_redirects=True)
+        answers.append(result)
+        link = re.search(r'href="(/download/[^"]+)"', result.text)
+        assert link
+        answers.append(client.get(link[1], headers=bearer))
+        for response in answers:
+            assert response.headers.get("x-robots-tag") == "noindex"
 
 
 def test_api_docs_link_in_footer_only_when_the_api_is_mounted():
