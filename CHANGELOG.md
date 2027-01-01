@@ -52,6 +52,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- Terminal color codes in a result are shown as plain text in the web form, also in table cells and after Copy.
 - A wide result table in the web form can be scrolled with the keyboard.
 - Listening on `0.0.0.0` shows an address that works on this computer, and one for other devices in the network.
 - The option for a parameter named after a Python keyword, such as `class_`, is `--class`. `--class-` still works.
