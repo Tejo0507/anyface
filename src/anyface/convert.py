@@ -88,6 +88,10 @@ def to_int(value: Any) -> int:
             return int(value)
         except ValueError:
             pass
+        try:
+            return int(value, 0)
+        except ValueError:
+            pass
     raise ValueError(f"{quoted(value)} is not a whole number{number_hint(value)}")
 
 
