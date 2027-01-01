@@ -34,6 +34,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
 - A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
 - `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
+- Shell completion offers `--version` when the app has a version.
 
 ### Fixed
 - Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
