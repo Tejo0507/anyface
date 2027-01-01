@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A long list result in the web form says how many items it has, such as `340 items.`
 - `App(description=...)` shows a text on the start page of the web form and in the API docs.
 - Web addresses in descriptions and help texts are links in the web form.
 - Result tables in the web form can be copied as Markdown.
