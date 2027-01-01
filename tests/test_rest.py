@@ -195,3 +195,26 @@ def test_without_an_app_version_the_openapi_page_keeps_its_default(options):
     info = client_for(size, **options).get("/openapi.json").json()["info"]
     assert info["title"] == "Tool"
     assert isinstance(info["version"], str) and info["version"]
+
+
+def test_openapi_docs_include_docstring_examples():
+    def calc(x: int) -> int:
+        """Double a number.
+
+        Examples:
+            ```
+            calc(2) -> 4
+            ```
+        """
+        return x * 2
+
+    def plain(x: int) -> int:
+        """Plain summary."""
+        return x
+
+    doc = client_for(calc, plain).get("/openapi.json").json()
+    calc_desc = doc["paths"]["/calc"]["post"]["description"]
+    assert "Double a number." in calc_desc
+    assert "calc(2) -> 4" in calc_desc
+    assert "````" in calc_desc
+    assert doc["paths"]["/plain"]["post"]["description"] == "Plain summary."

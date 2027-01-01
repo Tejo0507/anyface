@@ -174,6 +174,15 @@ def token_check(token: str) -> Any:
     return require_token
 
 
+def route_description(spec: FunctionSpec) -> str | None:
+    if not spec.examples:
+        return spec.description or None
+    longest = max((len(match.group(0)) for match in re.finditer(r"`+", spec.examples)), default=0)
+    fence = "`" * max(3, longest + 1)
+    block = f"{fence}\n{spec.examples}\n{fence}"
+    return f"{spec.description}\n\n{block}" if spec.description else block
+
+
 def add_route(
     api: Any, spec: FunctionSpec, runner: Runner, show_errors: bool, dependencies: list[Any], limits: RequestLimits
 ) -> None:
@@ -206,7 +215,7 @@ def add_route(
         name=spec.name,
         operation_id=spec.name,
         summary=spec.summary or None,
-        description=spec.description or None,
+        description=route_description(spec),
         dependencies=dependencies,
         response_model=None,
         responses=describe_responses(spec, bool(dependencies)),
