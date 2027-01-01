@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A list field in the web form shows how many items it has, such as `200 items`.
 - JSON results in the web form have colors for names, text and numbers.
 - `App(description=...)` shows a text on the start page of the web form and in the API docs.
 - Web addresses in descriptions and help texts are links in the web form.
