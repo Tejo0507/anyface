@@ -5,6 +5,7 @@ import re
 import sys
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from enum import Enum
 from html import escape, unescape
 from pathlib import Path
@@ -17,6 +18,7 @@ from web_helpers import post_form
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs, title_case
+from anyface.output import to_text
 from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
@@ -501,6 +503,39 @@ def test_results_are_shown_as_json_whatever_their_shape():
     report = Report(date(2026, 12, 8), Case.lower, (Path("a.txt"),))
     assert json.loads(to_text(report)) == {"day": "2026-12-08", "case": "lower", "files": ["a.txt"]}
     assert json.loads(to_text(numbers())) == [1, 2]
+
+
+def test_a_result_without_readable_text_gets_a_hint_naming_its_class(capsys):
+    class Report:
+        pass
+
+    class Named:
+        def __str__(self) -> str:
+            return "named result"
+
+    class Shown:
+        def __repr__(self) -> str:
+            return "shown result"
+
+    hint = "Report has no readable text. Return a dict, a dataclass or text instead."
+    report = Report()
+    assert to_text(report) == str(report)
+    page = text_block(report)
+    assert hint in page and escape(str(report)) in page
+
+    app = App()
+
+    @app
+    def report_it():
+        return report
+
+    assert app.run([], prog="tool") is report
+    shown = capsys.readouterr()
+    assert shown.out == f"{report}\n"
+    assert shown.err == f"anyface: {hint}\n"
+
+    for readable in (Named(), Shown(), "text", 3, {"a": 1}, [1]):
+        assert "no readable text" not in text_block(readable)
 
 
 def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
@@ -2493,3 +2528,25 @@ def test_text_that_only_looks_like_a_hex_color_has_no_preview(value: str):
     assert "background-color:" not in table
     copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
     assert value in copied
+
+
+def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excluded():
+    app = App()
+
+    @app
+    def prices(
+        price: Annotated[Decimal, Limits(ge=0)],
+        adjustment: Decimal,
+    ) -> str:
+        return f"{price}:{adjustment}"
+
+    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
+        form = web.handle_get("/run/prices").body.decode()
+        assert re.search(r'<input[^>]*id="price"[^>]*inputmode="decimal"', form)
+        adjustment = re.search(r'<input[^>]*id="adjustment"[^>]*>', form)
+        assert adjustment is not None and "inputmode=" not in adjustment.group()
+
+        page = post_form(
+            web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
+        ).body.decode()
+        assert '<pre dir="auto">12.50:-1.25</pre>' in page
