@@ -502,10 +502,12 @@ class WebApp:
             status = progress_text(done, total, message)
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
+        limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
+        stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
         body = (
             f'{back}<h1 dir="auto">{escape(name)}</h1>'
             f'<section class="card result running" data-live><h2>Running</h2>{bar}'
-            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}'
+            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}{stops}'
             f'<p class="help elapsed">{elapsed} This page updates by itself.</p></section>'
             f"<script>{PAGE_SCRIPT}</script>"
         )
@@ -640,6 +642,29 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             self.reply(response)
             if refused is not None or response.status in UNREAD_STATUSES:
                 self.discard_rest()
+
+        def do_PUT(self) -> None:
+            self.method_not_allowed()
+
+        def do_DELETE(self) -> None:
+            self.method_not_allowed()
+
+        def do_PATCH(self) -> None:
+            self.method_not_allowed()
+
+        def do_OPTIONS(self) -> None:
+            self.method_not_allowed()
+
+        def method_not_allowed(self) -> None:
+            refused = app.guard(self.command, self.path, self.header_map())
+            self.reply(
+                refused
+                or replace(
+                    message_page(405, "Method not allowed", "This page only answers GET, HEAD and POST."),
+                    headers=(("Allow", "GET, HEAD, POST"),),
+                )
+            )
+            self.discard_rest()
 
         def discard_rest(self) -> None:
             self.close_connection = True
