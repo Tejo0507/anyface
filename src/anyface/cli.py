@@ -375,7 +375,7 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
     positional = positional_names(spec.params)
     for param in spec.params:
         if param.kind == "model":
-            group = parser.add_argument_group(param.name.replace("_", " "), escape_description(param.help) or None)
+            group = parser.add_argument_group(param.name.replace("_", " "), escape_description(param.group_help) or None)
             add_model_options(group, param, param.name, param.name, param.required)
         elif param.name in positional:
             options = value_options(param)
