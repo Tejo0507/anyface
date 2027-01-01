@@ -2550,3 +2550,12 @@ def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excl
             web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
         ).body.decode()
         assert '<pre dir="auto">12.50:-1.25</pre>' in page
+
+
+def test_csv_keeps_negative_decimal_numeric_and_escapes_text():
+    rows = [{"balance": Decimal("-5.5"), "count": -5, "label": "-5.5", "formula": "=1+1"}]
+    exported = list(csv.reader(io.StringIO(table_csv(rows).decode("utf-8-sig"), newline="")))
+    assert exported == [
+        ["balance", "count", "label", "formula"],
+        ["-5.5", "-5", "'-5.5", "'=1+1"],
+    ]
