@@ -326,7 +326,15 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
                 options["nargs"] = "*" if param.variadic else "+"
             parser.add_argument(param.name, default=param.default if param.variadic else None, **options)
         else:
-            add_option(parser, option_name(param), param, param.name, param.required, param.default, legacy_option_name(param))
+            add_option(
+                parser,
+                option_name(param),
+                param,
+                param.name,
+                param.required,
+                param.default,
+                legacy_option_name(param),
+            )
 
 
 def add_model_options(group: Any, param: Param, prefix: str, owner: str, required: bool) -> None:
@@ -335,7 +343,15 @@ def add_model_options(group: Any, param: Param, prefix: str, owner: str, require
         if field.kind == "model":
             add_model_options(group, field, dest, f"{owner}_{field.name}", required and field.required)
         else:
-            add_option(group, option_name(field, owner), field, dest, required and field.required, None, legacy_option_name(field, owner))
+            add_option(
+                group,
+                option_name(field, owner),
+                field,
+                dest,
+                required and field.required,
+                None,
+                legacy_option_name(field, owner),
+            )
 
 
 def add_option(
