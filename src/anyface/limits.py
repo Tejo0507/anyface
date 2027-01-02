@@ -116,6 +116,8 @@ class Limits:
                 parts.append(f"length at least {self.min_length}")
             if self.max_length is not None:
                 parts.append(f"length at most {self.max_length}")
+        if self.pattern is not None:
+            parts.append(f"pattern {self.pattern!r}")
         return ", ".join(parts)
 
     def has(self, name: str) -> bool:
