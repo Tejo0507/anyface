@@ -7,6 +7,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from anyface.network import host_message, is_host_error
+
 START_TIMEOUT_SECONDS = 10.0
 STOP_TIMEOUT_SECONDS = 5.0
 
@@ -40,8 +42,17 @@ def port_error(port: int, error: OSError | None = None) -> RuntimeError:
     return RuntimeError(f"anyface: can't use port {port}{reason}. Pick another port, or stop what is using it.")
 
 
+def server_error(host: str, port: int, error: OSError) -> RuntimeError:
+    if is_host_error(error):
+        return RuntimeError(host_message(host, error))
+    return port_error(port, error)
+
+
 def bind_socket(host: str, port: int) -> socket.socket:
-    infos = socket.getaddrinfo(host or None, port, type=socket.SOCK_STREAM)
+    try:
+        infos = socket.getaddrinfo(host or None, port, type=socket.SOCK_STREAM)
+    except OSError as error:
+        raise server_error(host, port, error) from None
     family, socktype, proto, _, sockaddr = infos[0]
     sock = socket.socket(family, socktype, proto)
     if os.name != "nt":
@@ -50,7 +61,7 @@ def bind_socket(host: str, port: int) -> socket.socket:
         sock.bind(sockaddr)
     except OSError as error:
         sock.close()
-        raise port_error(port, error) from None
+        raise server_error(host, port, error) from None
     return sock
 
 
