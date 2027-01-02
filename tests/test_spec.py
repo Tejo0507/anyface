@@ -536,3 +536,51 @@ def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
         return class_, klass
 
     assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]
+
+
+def test_singledispatch_and_parameter_kinds():
+    import functools
+
+    @functools.singledispatch
+    def double(x: int) -> int:
+        return x * 2
+
+    @double.register
+    def _(x: str) -> str:
+        return x + x
+
+    assert build_spec(double).call({"x": 4}) == 8
+
+    @functools.singledispatch
+    def scale(x: int = 4, *, factor: int = 2) -> int:
+        return x * factor
+
+    scale_spec = build_spec(scale)
+    assert scale_spec.call({"x": 5, "factor": 3}) == 15
+    assert scale_spec.call({"factor": 3}) == 12
+    assert scale_spec.call({}) == 8
+
+    @functools.singledispatch
+    def combine(x: int, factor: int = 2, *more: int, offset: int = 0) -> int:
+        return x * factor + sum(more) + offset
+
+    combine_spec = build_spec(combine)
+    assert combine_spec.call({"x": 3}) == 6
+    assert combine_spec.call({"x": 3, "offset": 4}) == 10
+    assert combine_spec.call({"x": 3, "more": (1, 2), "offset": 4}) == 13
+
+    def plain(a: int, b: int = 2, *more: int, offset: int = 0) -> int:
+        return a * b + sum(more) + offset
+
+    plain_spec = build_spec(plain)
+    assert plain_spec.call({"a": 3}) == 6
+    assert plain_spec.call({"a": 3, "offset": 5}) == 11
+    assert plain_spec.call({"a": 3, "more": (1, 2), "offset": 5}) == 14
+    with pytest.raises(TypeError):
+        plain_spec.call({"b": 3})
+
+    def kw_only(*, x: int, y: int = 1) -> int:
+        return x + y
+
+    assert build_spec(kw_only).call({"x": 4}) == 5
+    assert build_spec(kw_only).call({"x": 4, "y": 6}) == 10

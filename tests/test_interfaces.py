@@ -2851,3 +2851,21 @@ def test_web_addresses_in_description_and_help_are_clickable():
         )
         assert "<script>alert(1)</script>" not in page
         assert "<a " not in "".join(re.findall(r"<label\b.*?</label>", page, re.S))
+
+
+def test_singledispatch_works_on_cli_and_web(capsys):
+    import functools
+
+    app = App()
+
+    @app
+    @functools.singledispatch
+    def double(x: int) -> int:
+        return x * 2
+
+    app.run(["4"])
+    assert capsys.readouterr().out == "8\n"
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/double", "application/x-www-form-urlencoded", b"x=4").body.decode()
+        assert '<div class="output"><pre dir="auto">8</pre>' in page

@@ -86,10 +86,23 @@ class FunctionSpec:
         if self.progress_param:
             values[self.progress_param] = progress or Progress()
         extra = values.pop(self.variadic, ()) if self.variadic else ()
-        if extra or any(name in self.positional for name in values):
-            defaults = {param.name: param.default for param in self.params}
-            given = [name for name in self.positional if name in values]
-            needed = self.positional if extra else self.positional[: self.positional.index(given[-1]) + 1]
+        defaults = {param.name: param.default for param in self.params}
+        given = [name for name in self.positional if name in values]
+        if extra:
+            needed = self.positional
+        elif given:
+            needed = self.positional[: self.positional.index(given[-1]) + 1]
+        elif (
+            self.positional
+            and callable(getattr(self.func, "dispatch", None))
+            and defaults.get(self.positional[0], EMPTY) is not EMPTY
+        ):
+            needed = self.positional[:1]
+        else:
+            needed = ()
+        if needed and any(name not in values and defaults.get(name, EMPTY) is EMPTY for name in needed):
+            return self.func(**values)
+        if needed or extra:
             args = [values.pop(name) if name in values else defaults[name] for name in needed]
             return self.func(*args, *extra, **values)
         return self.func(**values)
@@ -142,7 +155,6 @@ def build_spec(
 
     params: list[Param] = []
     positional: list[str] = []
-    positional_only: list[str] = []
     progress_param = variadic = None
     for parameter in signature.parameters.values():
         if parameter.kind is parameter.VAR_KEYWORD:
@@ -152,8 +164,6 @@ def build_spec(
             )
         if parameter.kind in (parameter.POSITIONAL_ONLY, parameter.POSITIONAL_OR_KEYWORD):
             positional.append(parameter.name)
-        if parameter.kind is parameter.POSITIONAL_ONLY:
-            positional_only.append(parameter.name)
         annotation = hints.get(parameter.name, EMPTY)
         if unwrap(annotation)[0] is Progress:
             progress_param = parameter.name
@@ -182,7 +192,7 @@ def build_spec(
         is_generator=is_generator,
         is_async_generator=is_async_generator,
         returns=build_returns(hints.get("return", EMPTY), is_generator or is_async_generator),
-        positional=tuple(positional if variadic else positional_only),
+        positional=tuple(positional),
         variadic=variadic,
         is_async=is_async_generator or inspect.iscoroutinefunction(target),
         timeout=timeout,
