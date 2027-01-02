@@ -480,3 +480,22 @@ def test_many_people_can_use_the_web_form_at_once():
             futures = [pool.submit(run_one, i) for i in range(50)]
             release.set()
             assert sorted(f.result() for f in futures) == list(range(50))
+
+
+def test_trailing_slash_redirects_without_open_redirect():
+    def resize(width: int = 10) -> int:
+        return width
+
+    with closing(web_app(resize)) as web:
+        res = web.handle_get("/run/resize/?width=20")
+        assert res.status == 303
+        assert dict(res.headers)["Location"] == "/run/resize?width=20"
+
+        bad = web.handle_get("//example.com/")
+        assert bad.status == 303
+        assert not dict(bad.headers)["Location"].startswith("//")
+
+    with closing(web_app(resize, root_path="/app")) as web:
+        res = web.handle_get("/app/run/resize/")
+        assert res.status == 303
+        assert dict(res.headers)["Location"] == "/app/run/resize"
