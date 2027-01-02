@@ -319,3 +319,23 @@ def test_cors_origin_needs_the_api_and_no_wildcard_with_a_token():
         parse_server_options(["--mcp", "--cors-origin", "http://localhost:5173"], "app")
     with pytest.raises(SystemExit):
         parse_server_options(["--api", "--cors-origin", "*", "--token-env"], "app")
+
+
+def test_colon_only_and_double_colon_targets_show_usage():
+    import pytest
+
+    from anyface.launcher import TARGET_USAGE, load
+
+    for target in (":add", "tools.py::add", "::add"):
+        with pytest.raises(SystemExit, match="file.py:function") as exc:
+            split_target(target)
+        assert str(exc.value) == TARGET_USAGE
+
+    with pytest.raises(SystemExit) as empty:
+        load("")
+    assert str(empty.value) == TARGET_USAGE
+
+
+def test_windows_drive_letter_target_still_parses():
+    assert split_target(r"C:/tools/a.py") == (r"C:/tools/a.py", [])
+    assert split_target(r"C:/tools/a.py:add") == (r"C:/tools/a.py", ["add"])
