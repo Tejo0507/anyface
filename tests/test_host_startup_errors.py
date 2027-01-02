@@ -37,6 +37,13 @@ def assert_host_error(message: str, host: str) -> None:
     assert "--port" not in message
 
 
+def assert_programmatic_host_error(message: str, host: str) -> None:
+    assert f"can't use host {host!r}" in message
+    assert "Pick another host." in message
+    assert "--host" not in message
+    assert "--port" not in message
+
+
 @pytest.mark.parametrize(
     ("host", "error"),
     [
@@ -78,7 +85,7 @@ def test_bind_socket_explains_a_hostname_resolution_error(monkeypatch):
     with pytest.raises(RuntimeError) as caught:
         server.bind_socket("nope.invalid", 8123)
 
-    assert_host_error(str(caught.value), "nope.invalid")
+    assert_programmatic_host_error(str(caught.value), "nope.invalid")
 
 
 def test_bind_socket_explains_an_address_not_assigned_to_this_computer(monkeypatch):
@@ -94,7 +101,7 @@ def test_bind_socket_explains_an_address_not_assigned_to_this_computer(monkeypat
     with pytest.raises(RuntimeError) as caught:
         server.bind_socket("192.0.2.25", 8123)
 
-    assert_host_error(str(caught.value), "192.0.2.25")
+    assert_programmatic_host_error(str(caught.value), "192.0.2.25")
     assert probe.closed
 
 
@@ -129,6 +136,27 @@ def test_web_start_paths_explain_host_errors(monkeypatch, start_server, exceptio
 
     assert_host_error(str(caught.value), host)
     assert app.closed
+
+
+def test_bind_socket_explains_socket_creation_errors(monkeypatch):
+    error = OSError(errno.EAFNOSUPPORT, "Address family not supported by protocol")
+    monkeypatch.setattr(
+        server.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [(socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("::1", 8123, 0, 0))],
+    )
+
+    def fail_socket(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(server.socket, "socket", fail_socket)
+
+    with pytest.raises(RuntimeError) as caught:
+        server.bind_socket("::1", 8123)
+
+    assert "can't use port 8123" in str(caught.value)
+    assert "Pick another port" in str(caught.value)
+    assert "--host" not in str(caught.value)
 
 
 def test_bind_socket_keeps_port_in_use_message(monkeypatch):
