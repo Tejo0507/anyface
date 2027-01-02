@@ -536,3 +536,42 @@ def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
         return class_, klass
 
     assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]
+
+
+def test_typo_in_docstring_warns_with_closest_parameter():
+    def resize(width: int) -> int:
+        """Resize a picture.
+
+        Args:
+            widht: The new width in pixels.
+        """
+        return width
+
+    with pytest.warns(UserWarning, match=r"resize\(\):.*'widht'.*'width'"):
+        spec = build_spec(resize)
+    assert spec.params[0].help == ""
+
+
+def test_correct_docstring_kwargs_and_dataclass_fields_do_not_warn():
+    import warnings
+    from dataclasses import dataclass
+
+    @dataclass
+    class Box:
+        width: int
+
+    def resize(box: Box) -> int:
+        """Resize a picture.
+
+        Args:
+            box: The target box.
+            width: Box width.
+            **kwargs: Extra options.
+        """
+        return box.width
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        spec = build_spec(resize)
+    assert not caught
+    assert spec.params[0].help == "The target box."
