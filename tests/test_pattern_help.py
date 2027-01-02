@@ -17,7 +17,7 @@ def pattern_app() -> App:
     app = App()
 
     @app
-    def book(code: Annotated[str, Limits(pattern=PATTERN)]) -> str:
+    def book(code: Annotated[str, "Three uppercase letters.", Limits(pattern=PATTERN)]) -> str:
         return code
 
     return app
