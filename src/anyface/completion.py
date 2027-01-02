@@ -45,12 +45,7 @@ def completion_script(
 def command_words(spec: FunctionSpec) -> Words:
     words = Words()
     positional = positional_names(spec.params)
-    taken_flags = {
-        flag
-        for param in spec.params
-        if param.name not in positional
-        for flag, _ in option_params(param)
-    }
+    taken_flags = {flag for param in spec.params if param.name not in positional for flag, _ in option_params(param)}
     for param in spec.params:
         if param.name in positional:
             words.positional.extend(choice_words(param))
