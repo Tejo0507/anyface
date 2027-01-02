@@ -29,6 +29,13 @@ SPHINX_PARAM = re.compile(
     r"^:(?:param|parameter|arg|argument|key)\s+(?:[^:]*\s)?\*{0,2}(?P<name>\w+)\s*:\s*(?P<text>.*)$"
 )
 SPHINX_FIELD = re.compile(r"^:\w+(?:\s+[^:]+)?:")
+EPYTEXT_PARAM = re.compile(
+    r"^@(?:param|parameter|arg|argument|key|keyword)\s+"
+    r"(?:[^:]*\s)?\*{0,2}(?P<name>\w+)\s*:\s*(?P<text>.*)$"
+)
+EPYTEXT_FIELD = re.compile(
+    r"^@(?:return|returns|raise|raises|exception|rtype|type|var|ivar)\b"
+)
 
 
 def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
@@ -63,6 +70,18 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
                 help_by_name[sphinx["name"]] = sphinx["text"].strip()
             continue
         if section == "sphinx":
+            if current and stripped:
+                help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
+            continue
+
+        epytext = EPYTEXT_PARAM.match(stripped)
+        if epytext or EPYTEXT_FIELD.match(stripped):
+            section = "epytext"
+            current = epytext["name"] if epytext else None
+            if epytext:
+                help_by_name[epytext["name"]] = epytext["text"].strip()
+            continue
+        if section == "epytext":
             if current and stripped:
                 help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
             continue

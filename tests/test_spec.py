@@ -536,3 +536,35 @@ def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
         return class_, klass
 
     assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]
+
+
+def test_epytext_param_help_and_tags_are_parsed():
+    def greet(name: str):
+        """Say hello.
+
+        @param name: Who to greet.
+        @return: The greeting.
+        @raise ValueError: when name is empty.
+        """
+
+    spec = build_spec(greet)
+    assert spec.summary == "Say hello."
+    assert spec.description == "Say hello."
+    assert [param.help for param in spec.params] == ["Who to greet."]
+
+
+def test_epytext_param_text_over_two_lines_and_at_in_prose():
+    def greet(name: str, email: str):
+        """Say hello to someone at work@example.test.
+
+        @param name: Who to greet,
+            in a friendly way.
+        @param email: Where to send it.
+        """
+
+    spec = build_spec(greet)
+    assert spec.summary == "Say hello to someone at work@example.test."
+    assert [param.help for param in spec.params] == [
+        "Who to greet, in a friendly way.",
+        "Where to send it.",
+    ]
