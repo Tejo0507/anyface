@@ -24,7 +24,6 @@ def test_table_block_distinguishes_infinity_nan_and_missing():
     assert "inf" in html
     assert "-inf" in html
     assert "NaN" in html
-    # The None row must still render an empty cell, distinct from the others.
     assert '<td dir="auto"></td>' in html
 
 
