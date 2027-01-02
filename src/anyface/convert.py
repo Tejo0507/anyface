@@ -243,7 +243,7 @@ def to_uuid(value: Any) -> UUID:
     try:
         return UUID(value)
     except ValueError:
-        raise ValueError(f"{quoted(value)} is not a UUID") from None
+        raise ValueError(f"{quoted(value)} is not a UUID such as 550e8400-e29b-41d4-a716-446655440000") from None
 
 
 def to_fraction(value: Any) -> Any:

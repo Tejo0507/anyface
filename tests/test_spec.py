@@ -125,6 +125,7 @@ def test_decimal_and_uuid_parameters():
 
     order_id = UUID("12345678-1234-5678-1234-567812345678")
     assert params["order_id"].convert(str(order_id)) == order_id
+    assert params["order_id"].convert(order_id.hex) == order_id
 
     with pytest.raises(ConversionError, match="amount"):
         params["amount"].convert("lots")
@@ -132,7 +133,7 @@ def test_decimal_and_uuid_parameters():
         params["amount"].convert("NaN")
     with pytest.raises(ConversionError, match="amount"):
         params["amount"].convert("Infinity")
-    with pytest.raises(ConversionError, match="order_id"):
+    with pytest.raises(ConversionError, match="such as 550e8400-e29b-41d4-a716-446655440000"):
         params["order_id"].convert("not-a-uuid")
     with pytest.raises(ConversionError, match="order_id"):
         params["order_id"].convert(123)
