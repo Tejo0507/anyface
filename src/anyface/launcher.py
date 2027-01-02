@@ -118,7 +118,15 @@ def extract_title(rest: list[str]) -> tuple[str | None, list[str]]:
     return title, cleaned
 
 
+TARGET_USAGE = (
+    "anyface: write a target as 'file.py:function' or "
+    "'package.module:function' (one colon between them)."
+)
+
+
 def split_target(target: str) -> tuple[str, list[str]]:
+    if target.startswith(":") or "::" in target:
+        raise SystemExit(TARGET_USAGE)
     if target.endswith(".py") or ":" not in target:
         return target, []
     source, _, names = target.rpartition(":")
@@ -126,6 +134,8 @@ def split_target(target: str) -> tuple[str, list[str]]:
 
 
 def load(source: str) -> ModuleType:
+    if not source.strip():
+        raise SystemExit(TARGET_USAGE)
     if not source.endswith(".py"):
         try:
             return importlib.import_module(source)
