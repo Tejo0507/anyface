@@ -29,6 +29,10 @@ TEXT_FORMATS = {
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
 STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
+DEFAULT_IN_HELP = re.compile(
+    r"\bdefaults?\s*(?:to|is|:)\s*['\"]?([^'\"\s.,;:!?()]+)['\"]?",
+    re.IGNORECASE,
+)
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
 UNRECOGNIZED_ARGUMENTS = "unrecognized arguments: "
 
@@ -485,10 +489,23 @@ def describe(param: Param) -> str | None:
     )
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
+    if default and help_states_default(param.help, default):
+        default = ""
     meta = [part for part in (limits, f"default: {default}" if default else "") if part]
     if meta:
         parts.append(f"({', '.join(meta)})")
     return escape_help(" ".join(parts)) or None
+
+
+def help_states_default(help_text: str | None, default: str) -> bool:
+    """Whether the docstring already names this exact default."""
+    if not help_text:
+        return False
+    wanted = default.strip("'\"")
+    return any(
+        match.group(1).strip("'\"") == wanted
+        for match in DEFAULT_IN_HELP.finditer(help_text)
+    )
 
 
 def has_plain_items(param: Param) -> bool:
