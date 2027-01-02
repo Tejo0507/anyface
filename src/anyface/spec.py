@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from anyface.convert import choice_label, convert_value, pick_choice
+from anyface.convert import choice_label, closest_name, convert_value, pick_choice
 from anyface.docstrings import parse_docstring
 from anyface.errors import ConversionError, UnsupportedTypeError
 from anyface.params import CONTAINERS, EMPTY, OUTPUT, Param, build_param, unwrap
@@ -170,6 +170,7 @@ def build_spec(
     warn_default_outside_limits(name, params)
     warn_default_not_a_choice(name, params)
     warn_default_of_wrong_type(name, params)
+    warn_unknown_docstring_params(name, docstring_help, params, signature.parameters)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -337,6 +338,33 @@ def warn_default_of_wrong_type(function: str, params: list[Param]) -> None:
                     f"{function}(): the default of '{param.name}' ({param.default!r}) is not {param.words()}.",
                     stacklevel=2,
                 )
+
+
+def known_field_names(params: Iterable[Param]) -> set[str]:
+    names: set[str] = set()
+    for param in params:
+        names.add(param.name)
+        names.update(known_field_names(param.fields))
+    return names
+
+
+def warn_unknown_docstring_params(
+    function: str,
+    docstring_help: dict[str, str],
+    params: list[Param],
+    signature_names: Iterable[str],
+) -> None:
+    param_names = [param.name for param in params]
+    known = set(signature_names) | known_field_names(params) | {"kwargs"}
+    for doc_name in docstring_help:
+        if doc_name in known:
+            continue
+        guess = closest_name(doc_name, param_names)
+        hint = f"; did you mean '{guess}'?" if guess else ""
+        warnings.warn(
+            f"{function}(): docstring describes '{doc_name}', which is not a parameter{hint}.",
+            stacklevel=2,
+        )
 
 
 def check_limits_can_be_met(function: str, params: list[Param]) -> None:
