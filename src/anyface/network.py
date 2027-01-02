@@ -1,7 +1,21 @@
 from __future__ import annotations
 
+import errno
 import socket
 import sys
+
+
+def is_host_error(error: OSError) -> bool:
+    return isinstance(error, socket.gaierror) or error.errno == errno.EADDRNOTAVAIL
+
+
+def host_message(host: str, error: OSError) -> str:
+    reason = error.strerror or str(error)
+    return f"anyface: can't use host {host!r} ({reason}). Pick another one with --host."
+
+
+def socket_error_message(host: str, port: int, error: OSError) -> str:
+    return host_message(host, error) if is_host_error(error) else port_message(port, error)
 
 
 def port_message(port: int, error: OSError) -> str:
@@ -16,7 +30,7 @@ def check_port_free(host: str, port: int) -> None:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind((host, port))
     except OSError as error:
-        raise SystemExit(port_message(port, error)) from None
+        raise SystemExit(socket_error_message(host, port, error)) from None
 
 
 def local_url(host: str, port: int) -> str:

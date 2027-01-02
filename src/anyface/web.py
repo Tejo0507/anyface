@@ -27,7 +27,14 @@ from urllib.parse import quote, unquote
 from anyface.commands import cli_command, curl_command
 from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
-from anyface.network import check_port_free, display_host, local_url, other_devices_note, port_message, proxy_note
+from anyface.network import (
+    check_port_free,
+    display_host,
+    local_url,
+    other_devices_note,
+    proxy_note,
+    socket_error_message,
+)
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
@@ -44,7 +51,7 @@ from anyface.security import (
     trusted_hosts,
     warn_if_public,
 )
-from anyface.server import RunningServer, port_error
+from anyface.server import RunningServer, server_error
 from anyface.shell import uses_powershell
 from anyface.spec import FunctionSpec
 from anyface.uploads import Fields, Files, Folder, FormError, FormReader, safe_filename
@@ -755,7 +762,7 @@ def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
         server = FormServer((options.host, options.port), make_handler(app))
     except OSError as error:
         app.close()
-        raise SystemExit(port_message(options.port, error)) from None
+        raise SystemExit(socket_error_message(options.host, options.port, error)) from None
 
     warn_if_public(options.host, "web form", protected=options.token is not None)
     port = server.server_address[1]
@@ -784,7 +791,7 @@ def start_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
         server = FormServer((options.host, options.port), make_handler(app))
     except OSError as error:
         app.close()
-        raise port_error(options.port, error) from None
+        raise server_error(options.host, options.port, error) from None
 
     warn_if_public(options.host, "web form", protected=options.token is not None)
     url = local_url(options.host, server.server_address[1])
