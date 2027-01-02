@@ -44,23 +44,23 @@ def port_error(port: int, error: OSError | None = None) -> RuntimeError:
 
 def server_error(host: str, port: int, error: OSError) -> RuntimeError:
     if is_host_error(error):
-        return RuntimeError(host_message(host, error))
+        reason = error.strerror or str(error)
+        return RuntimeError(f"anyface: can't use host {host!r} ({reason}). Pick another host.")
     return port_error(port, error)
 
 
 def bind_socket(host: str, port: int) -> socket.socket:
+    sock: socket.socket | None = None
     try:
         infos = socket.getaddrinfo(host or None, port, type=socket.SOCK_STREAM)
-    except OSError as error:
-        raise server_error(host, port, error) from None
-    family, socktype, proto, _, sockaddr = infos[0]
-    sock = socket.socket(family, socktype, proto)
-    if os.name != "nt":
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
+        family, socktype, proto, _, sockaddr = infos[0]
+        sock = socket.socket(family, socktype, proto)
+        if os.name != "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(sockaddr)
     except OSError as error:
-        sock.close()
+        if sock is not None:
+            sock.close()
         raise server_error(host, port, error) from None
     return sock
 
