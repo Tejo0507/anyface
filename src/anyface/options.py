@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -39,8 +40,8 @@ def server_parser(prog: str) -> argparse.ArgumentParser:
     parser.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs (under /api with --web)")
     parser.add_argument("--mcp", action="store_true", help="serve an MCP server over stdio")
     parser.add_argument("--http", action="store_true", help="with --mcp, serve MCP over Streamable HTTP at /mcp")
-    parser.add_argument("--host", default="127.0.0.1", help="the address to listen on (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8000, help="the port to listen on (default: 8000)")
+    parser.add_argument("--host", help="the address to listen on (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, help="the port to listen on (default: 8000)")
     parser.add_argument(
         "--cors-origin",
         action="append",
@@ -117,6 +118,20 @@ def parse_server_options(argv: Sequence[str], prog: str) -> argparse.Namespace:
     parser = server_parser(prog)
     options = parser.parse_args(argv)
     stdio = options.mcp and not options.http
+    if options.host is None:
+        options.host = "127.0.0.1"
+    elif stdio:
+        print(
+            f"{prog}: warning: --host has no effect with --mcp without --http; add --http to serve over HTTP.",
+            file=sys.stderr,
+        )
+    if options.port is None:
+        options.port = 8000
+    elif stdio:
+        print(
+            f"{prog}: warning: --port has no effect with --mcp without --http; add --http to serve over HTTP.",
+            file=sys.stderr,
+        )
     if options.http and not options.mcp:
         parser.error("--http requires --mcp.")
     if options.open and options.mcp:
