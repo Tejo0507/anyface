@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from html import unescape
 from typing import Annotated
 
 import pytest
@@ -37,7 +38,7 @@ def test_web_form_shows_the_required_pattern():
         form = web.handle_get("/run/book").body.decode()
 
     assert "Three uppercase letters." in form
-    assert HELP in form
+    assert HELP in unescape(form)
     assert 'pattern="' not in form
 
 
