@@ -28,11 +28,16 @@ ISO_DURATION = re.compile(
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
 WORD_DURATION = re.compile(
-    r"^(?:\d+(?:\.\d+)?\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])"
-    r"\s*(?:,\s*)?)+$",
+    r"^(?:\d+(?:\.\d+)?\s*(?:weeks?|wks?|days?|hours?|hrs?|minutes?|mins?"
+    r"|milliseconds?|msecs?|ms|seconds?|secs?|[wdhms])\s*(?:,\s*)?)+$",
     re.IGNORECASE | re.ASCII,
 )
 DURATION_UNITS = {
+    "w": "weeks",
+    "wk": "weeks",
+    "wks": "weeks",
+    "week": "weeks",
+    "weeks": "weeks",
     "d": "days",
     "day": "days",
     "days": "days",
@@ -51,6 +56,11 @@ DURATION_UNITS = {
     "secs": "seconds",
     "second": "seconds",
     "seconds": "seconds",
+    "ms": "milliseconds",
+    "msec": "milliseconds",
+    "msecs": "milliseconds",
+    "millisecond": "milliseconds",
+    "milliseconds": "milliseconds",
 }
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
 LOOKS_NUMERIC = re.compile(r"^\s*[+-]?\d[\d,._]*(?:[eE][+-]?\d+)?\s*$")

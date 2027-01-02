@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- `timedelta` inputs accept weeks (`1w`, `2 weeks`) and milliseconds (`500ms`, `1s 500ms`).
 - The web form shows dictionaries of matching dictionaries as a table with row names in the first column and in the CSV download.
 - JSON results in the web form have colors for names, text and numbers.
 - `App(description=...)` shows a text on the start page of the web form and in the API docs.
