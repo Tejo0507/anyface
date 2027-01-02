@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from anyface.network import host_message, is_host_error
+from anyface.network import is_host_error
 
 START_TIMEOUT_SECONDS = 10.0
 STOP_TIMEOUT_SECONDS = 5.0
