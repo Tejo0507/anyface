@@ -118,20 +118,13 @@ def parse_server_options(argv: Sequence[str], prog: str) -> argparse.Namespace:
     parser = server_parser(prog)
     options = parser.parse_args(argv)
     stdio = options.mcp and not options.http
+    unused = [
+        flag for flag, value in (("--host", options.host), ("--port", options.port)) if stdio and value is not None
+    ]
     if options.host is None:
         options.host = "127.0.0.1"
-    elif stdio:
-        print(
-            f"{prog}: warning: --host has no effect with --mcp without --http; add --http to serve over HTTP.",
-            file=sys.stderr,
-        )
     if options.port is None:
         options.port = 8000
-    elif stdio:
-        print(
-            f"{prog}: warning: --port has no effect with --mcp without --http; add --http to serve over HTTP.",
-            file=sys.stderr,
-        )
     if options.http and not options.mcp:
         parser.error("--http requires --mcp.")
     if options.open and options.mcp:
@@ -160,6 +153,8 @@ def parse_server_options(argv: Sequence[str], prog: str) -> argparse.Namespace:
         options.root_path = clean_root_path(options.root_path)
     except ValueError as error:
         parser.error(str(error))
+    for flag in unused:
+        print(f"{prog}: {flag} has no effect with --mcp alone; add --http to serve over HTTP.", file=sys.stderr)
     return options
 
 
