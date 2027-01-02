@@ -481,7 +481,9 @@ def describe(param: Param) -> str | None:
     elif METAVARS.get(shown.kind) == "JSON" and not has_plain_items(shown):
         parts.append("(format: JSON)")
     limits = ", ".join(
-        limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
+        limit.summary(kind)
+        for limit, kind in ((param.limits, param.kind), (shown.limits if shown is not param else None, shown.kind))
+        if limit
     )
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
