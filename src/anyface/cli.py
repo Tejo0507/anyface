@@ -105,6 +105,9 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
     else:
         args, extras = parser.parse_known_args(argv)
         command = getattr(args, COMMAND_DEST)
+        if command is None:
+            parser.print_help(sys.stderr)
+            raise SystemExit(2) from None
         spec = next(s for s in specs if command in (s.cli_name, s.name))
         command_parser = parser.command_parsers[spec.cli_name]
         if extras:
@@ -320,7 +323,7 @@ def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = Non
 
     parser = Parser(prog=prog, epilog=SERVER_HINT)
     add_version(parser, version)
-    commands = parser.add_subparsers(dest=COMMAND_DEST, required=True, metavar="COMMAND")
+    commands = parser.add_subparsers(dest=COMMAND_DEST, required=False, metavar="COMMAND")
     for spec in specs:
         command = commands.add_parser(
             spec.cli_name,
