@@ -326,11 +326,11 @@ def test_skipped_functions_are_named_once_but_explicit_targets_keep_the_name(tmp
 
     script = tmp_path / "tools.py"
     script.write_text(
-        'def report(x: "Missing"):\\n'
-        '    return x\\n'
-        '\\n'
-        'def kw(**extra):\\n'
-        '    return extra\\n'
+        'def report(x: "Missing"):\n'
+        '    return x\n'
+        '\n'
+        'def kw(**extra):\n'
+        '    return extra\n'
     )
 
     with pytest.raises(SystemExit, match="no usable functions found"):
