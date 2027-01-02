@@ -77,7 +77,7 @@ The script completes the program by its own name. Use it when you run the tool a
 | `--host HOST`, `--port PORT` | Where to listen. The default is `127.0.0.1:8000`. |
 | `--token-env [NAME]` | Require the token stored in environment variable `NAME` (default `ANYFACE_TOKEN`). See [Security](security.md). |
 | `--open` | Open the web form, or the API docs for `--api` alone, in your browser. |
-| `--reload` | Restart the server whenever the script, or a `.py` file next to it, is saved. |
+| `--reload` | Restart the server whenever the script, or a `.py` file in its folder or a subfolder of it, is saved. Folders such as `.venv`, `node_modules`, `.git` and `__pycache__` are skipped, and very large folders are watched only up to a limit, with a notice in the terminal. |
 | `--cors-origin ORIGIN` | Let a browser app on `ORIGIN` call the REST API. Repeat it for several origins. |
 | `--root-path PREFIX` | Start every link with `PREFIX`, for a reverse proxy that serves anyface under a sub-path. |
 | `--http` | With `--mcp`, serve MCP over [Streamable HTTP](mcp.md#sharing-one-server-over-http) instead of stdio. |

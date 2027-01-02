@@ -9,8 +9,12 @@ from pathlib import Path
 
 CHILD_ENV = "ANYFACE_RELOAD_CHILD"
 POLL_SECONDS = 1.0
+EXCLUDED_DIRS = {".venv", "node_modules", ".git", "__pycache__"}
+MAX_WATCHED = 1000
 
 Snapshot = dict[Path, tuple[int, int]]
+
+_notice_shown = False
 
 
 def is_reload_child() -> bool:
@@ -18,8 +22,22 @@ def is_reload_child() -> bool:
 
 
 def watched_files(script: Path) -> list[Path]:
+    global _notice_shown
     folder = script.resolve().parent
-    return sorted({script.resolve(), *folder.glob("*.py")})
+    files = {script.resolve()}
+    for path in sorted(folder.rglob("*.py")):
+        if set(path.relative_to(folder).parts[:-1]) & EXCLUDED_DIRS:
+            continue
+        files.add(path)
+        if len(files) >= MAX_WATCHED:
+            if not _notice_shown:
+                print(
+                    f"anyface: watching only the first {MAX_WATCHED} files in {folder}",
+                    file=sys.stderr,
+                )
+                _notice_shown = True
+            break
+    return sorted(files)
 
 
 def snapshot(files: Sequence[Path]) -> Snapshot:
