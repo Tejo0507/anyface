@@ -17,6 +17,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install ruff
+      - name: Diagnostic only - capture Ruff's exact import ordering
+        run: |
+          ruff check --fix tests/test_pattern_help.py || true
+          cat tests/test_pattern_help.py
+          git diff -- tests/test_pattern_help.py
       - run: ruff check .
       - run: ruff format --check .
 
