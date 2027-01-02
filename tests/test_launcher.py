@@ -325,13 +325,7 @@ def test_skipped_functions_are_named_once_but_explicit_targets_keep_the_name(tmp
     import pytest
 
     script = tmp_path / "tools.py"
-    script.write_text(
-        'def report(x: "Missing"):\n'
-        '    return x\n'
-        '\n'
-        'def kw(**extra):\n'
-        '    return extra\n'
-    )
+    script.write_text('def report(x: "Missing"):\n    return x\n\ndef kw(**extra):\n    return extra\n')
 
     with pytest.raises(SystemExit, match="no usable functions found"):
         run_target([str(script)])
@@ -339,7 +333,8 @@ def test_skipped_functions_are_named_once_but_explicit_targets_keep_the_name(tmp
     captured = capsys.readouterr()
     assert captured.err.splitlines() == [
         "anyface: skipping report(): the type hint of 'x' could not be resolved (name 'Missing' is not defined).",
-        "anyface: skipping kw(): uses **extra. anyface needs named parameters so every interface can show the same inputs. A dict parameter can take any keys.",
+        "anyface: skipping kw(): uses **extra. anyface needs named parameters so every interface can show "
+        "the same inputs. A dict parameter can take any keys.",
     ]
 
     with pytest.raises(SystemExit) as error:
