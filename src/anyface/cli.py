@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Sequence, Set
 from typing import Any, NoReturn
 
 from anyface.convert import choice_label, closest_name, duration_text, range_text
@@ -306,7 +306,7 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
 
 
 def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = None) -> Parser:
-    formatter = argparse.RawDescriptionHelpFormatter
+    formatter = HelpFormatter
     if len(specs) == 1:
         parser = Parser(
             prog=prog,
@@ -373,6 +373,9 @@ def positional_names(params: Sequence[Param]) -> set[str]:
 
 def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
     positional = positional_names(spec.params)
+    taken_flags = set(parser._option_string_actions) | {
+        option_name(p) for p in spec.params if p.kind != "model" and p.name not in positional
+    }
     for param in spec.params:
         if param.kind == "model":
             group = parser.add_argument_group(param.name.replace("_", " "), escape_description(param.help) or None)
@@ -393,6 +396,7 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
                 param.required,
                 param.default,
                 legacy_option_name(param),
+                taken_flags,
             )
 
 
@@ -413,6 +417,14 @@ def add_model_options(group: Any, param: Param, prefix: str, owner: str, require
             )
 
 
+def negative_flag(flag: str, taken_flags: Set[str] = frozenset()) -> str:
+    if flag.startswith("--no-") and len(flag) > 5:
+        stripped = "--" + flag[5:]
+        if stripped not in taken_flags:
+            return stripped
+    return "--no-" + flag[2:]
+
+
 def add_option(
     parser: Any,
     flag: str,
@@ -421,11 +433,15 @@ def add_option(
     required: bool,
     default: Any,
     alias: str | None = None,
+    taken_flags: Set[str] = frozenset(),
 ) -> None:
     default = None if required else default
     if param.kind == "bool":
+        neg_flag = negative_flag(flag, taken_flags)
+        double_no = "--no-" + flag[2:]
+        flags = [flag, neg_flag] if neg_flag == double_no else [flag, neg_flag, double_no]
         action = parser.add_argument(
-            flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
+            *flags, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
         )
         if alias:
             parser._option_string_actions[alias] = action
@@ -454,16 +470,26 @@ def value_options(param: Param) -> dict[str, Any]:
     return options
 
 
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    def _format_action_invocation(self, action: argparse.Action) -> str:
+        if isinstance(action, FlagAction):
+            return ", ".join(action.option_strings[:2])
+        return super()._format_action_invocation(action)
+
+
 class FlagAction(argparse.Action):
     def __init__(self, option_strings: Sequence[str], dest: str, **kwargs: Any) -> None:
-        flag = option_strings[0]
-        super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
+        if len(option_strings) == 1:
+            flag = option_strings[0]
+            option_strings = [flag, "--no-" + flag[2:]]
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
 
     def __call__(self, parser: Any, namespace: Any, values: Any, option_string: str | None = None) -> None:
-        setattr(namespace, self.dest, not str(option_string).startswith(self.option_strings[1]))
+        is_negative = any(str(option_string).startswith(neg) for neg in self.option_strings[1:])
+        setattr(namespace, self.dest, not is_negative)
 
     def format_usage(self) -> str:
-        return " | ".join(self.option_strings)
+        return " | ".join(self.option_strings[:2])
 
 
 class PairsAction(argparse.Action):
