@@ -173,6 +173,29 @@ def test_help_in_any_language_survives_an_old_code_page(tmp_path):
     assert "नमस्ते 名前 👩" in done.stdout.decode()
 
 
+def test_a_tool_with_several_functions_shows_help_without_a_name(tmp_path):
+    script = tmp_path / "tools.py"
+    script.write_text(
+        "from anyface import App\n\n"
+        "app = App()\n\n"
+        "@app\n"
+        "def greet(name: str):\n"
+        '    """Say hello."""\n'
+        "    return 'hello ' + name\n\n"
+        "@app\n"
+        "def double(number: int):\n"
+        '    """Double a number."""\n'
+        "    return number * 2\n\n"
+        'if __name__ == "__main__":\n'
+        "    app.run()\n"
+    )
+    done = subprocess.run([sys.executable, str(script)], capture_output=True, timeout=60)
+    assert done.returncode == 2
+    text = done.stderr.decode()
+    assert "greet" in text and "Say hello." in text
+    assert "double" in text and "Double a number." in text
+
+
 def test_a_tool_prints_its_own_version_when_run_as_a_script(tmp_path):
     script = tmp_path / "app.py"
     script.write_text(
