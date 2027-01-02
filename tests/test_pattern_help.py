@@ -9,7 +9,6 @@ import pytest
 from anyface import App, Limits
 from anyface.web import WebApp
 
-
 PATTERN = r"[A-Z]{3}"
 HELP = f"pattern {PATTERN!r}"
 
