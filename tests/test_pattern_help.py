@@ -36,6 +36,7 @@ def test_web_form_shows_the_required_pattern():
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
         form = web.handle_get("/run/book").body.decode()
 
+    assert "Three uppercase letters." in form
     assert HELP in form
     assert 'pattern="' not in form
 
