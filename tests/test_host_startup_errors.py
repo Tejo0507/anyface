@@ -134,7 +134,10 @@ def test_web_start_paths_explain_host_errors(monkeypatch, start_server, exceptio
     with pytest.raises(exception) as caught:
         start_server([], "Tools", ServerOptions(host=host, port=8123))
 
-    assert_host_error(str(caught.value), host)
+    if exception is SystemExit:
+        assert_host_error(str(caught.value), host)
+    else:
+        assert_programmatic_host_error(str(caught.value), host)
     assert app.closed
 
 
