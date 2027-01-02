@@ -258,3 +258,29 @@ def test_repeated_json_names_are_refused_with_422_naming_the_field():
     normal = client.post("/echo", content=b'{"note": {"a": 1}, "text": "ok"}', headers=headers)
     assert normal.status_code == 200
     assert normal.json() == {"result": {"note": {"a": 1}, "text": "ok"}}
+
+
+def test_singledispatch_works_over_rest():
+    import functools
+
+    @functools.singledispatch
+    def double(x: int) -> int:
+        return x * 2
+
+    @functools.singledispatch
+    def scale(x: int = 4, *, factor: int = 2) -> int:
+        return x * factor
+
+    client = client_for(double, scale)
+
+    response = client.post("/double", json={"x": 4})
+    assert response.status_code == 200
+    assert response.json() == {"result": 8}
+
+    scaled = client.post("/scale", json={"x": 4, "factor": 3})
+    assert scaled.status_code == 200
+    assert scaled.json() == {"result": 12}
+
+    defaulted = client.post("/scale", json={"factor": 3})
+    assert defaulted.status_code == 200
+    assert defaulted.json() == {"result": 12}
