@@ -536,3 +536,30 @@ def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
         return class_, klass
 
     assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]
+
+
+def test_describe_drops_default_when_help_already_states_it():
+    assert describe(Param("size", "int", int, default=1, help="How big. Defaults to 1.")) == "How big. Defaults to 1."
+    assert describe(Param("size", "int", int, default=1, help="How big. Defaults to 5.")) == "How big. Defaults to 5. (default: 1)"
+    assert describe(Param("color", "str", str, default="blue", help='Color. Defaults to "blue".')) == 'Color. Defaults to "blue".'
+    assert describe(Param("color", "str", str, default="blue", help='Color. Defaults to "red".')) == 'Color. Defaults to "red". (default: blue)'
+
+
+def test_help_shows_default_once_for_google_style_docstring():
+    def resize(size: int = 1):
+        """Resize a picture.
+
+        Args:
+            size: How big. Defaults to 1.
+        """
+
+    assert describe(build_spec(resize).params[0]) == "How big. Defaults to 1."
+
+    def stale(size: int = 1):
+        """Resize a picture.
+
+        Args:
+            size: How big. Defaults to 5.
+        """
+
+    assert describe(build_spec(stale).params[0]) == "How big. Defaults to 5. (default: 1)"
