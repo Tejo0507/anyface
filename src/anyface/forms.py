@@ -239,7 +239,10 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     name = escape(param.name)
     label = escape(label)
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
-    hint = ", ".join(limit.summary() for limit in (param.limits, param.item and param.item.limits) if limit)
+    pairs = [(param.limits, param.kind)]
+    if param.item is not None:
+        pairs.append((param.item.limits, param.item.kind))
+    hint = ", ".join(limit.summary(kind) for limit, kind in pairs if limit)
     help_text = " ".join(part for part in (param.help, f"({hint})" if hint else "") if part)
     help_html = f'<p class="help" dir="auto" id="{name}-help">{linked_text(help_text)}</p>' if help_text else ""
     error_html = f'<p class="field-error" dir="auto" id="{name}-error">{escape(error)}</p>' if error else ""

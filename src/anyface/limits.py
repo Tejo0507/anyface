@@ -98,7 +98,7 @@ class Limits:
             schema["pattern"] = self.pattern
         return schema
 
-    def summary(self) -> str:
+    def summary(self, kind: str | None = None) -> str:
         low = self.ge if self.ge is not None else self.gt
         high = self.le if self.le is not None else self.lt
         parts = []
@@ -110,12 +110,12 @@ class Limits:
         if self.multiple_of is not None:
             parts.append(f"a multiple of {shown(self.multiple_of)}")
         if self.min_length is not None and self.min_length == self.max_length:
-            parts.append(f"length {self.min_length}")
+            parts.append(counted_kind(self.min_length, kind))
         else:
             if self.min_length is not None and self.min_length > 0:
-                parts.append(f"length at least {self.min_length}")
+                parts.append(f"at least {counted_kind(self.min_length, kind)}")
             if self.max_length is not None:
-                parts.append(f"length at most {self.max_length}")
+                parts.append(f"at most {counted_kind(self.max_length, kind)}")
         return ", ".join(parts)
 
     def has(self, name: str) -> bool:
@@ -135,6 +135,11 @@ def shown(value: Any) -> str:
 
 def counted(length: int, value: Any) -> str:
     unit = "character" if isinstance(value, str) else "byte" if isinstance(value, (bytes, bytearray)) else "item"
+    return f"{length} {unit}{'' if length == 1 else 's'}"
+
+
+def counted_kind(length: int, kind: str | None) -> str:
+    unit = "byte" if kind == "bytes" else "character" if kind in (None, "str") else "item"
     return f"{length} {unit}{'' if length == 1 else 's'}"
 
 
